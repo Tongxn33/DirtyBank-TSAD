@@ -1,0 +1,18 @@
+{
+  "checks": {
+    "table5": 108,
+    "design": 160,
+    "query panel": 66,
+    "placement data": 48,
+    "placement panel": 36,
+    "retraining panel": 24,
+    "retrieval panel": 18,
+    "text": 155,
+    "table3 stars": 18,
+    "final design": 38,
+    "paired summary": 42,
+    "table4 stars": 44
+  },
+  "total": 757,
+  "skip_timing": false
+}

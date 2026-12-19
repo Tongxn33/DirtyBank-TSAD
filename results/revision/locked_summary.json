@@ -1,0 +1,84 @@
+{
+  "Ltr_ge_960_3a": {
+    "ES_losing": 4,
+    "CS_losing": 16,
+    "CS_losing_despite_positive_gain": 13,
+    "CS_gain_positive": 15,
+    "ES_gain_larger": 14,
+    "ES_gain_larger_ci_lo_gt0": 13
+  },
+  "Ltr_ge_960_3b-IQR": {
+    "ES_losing": 0,
+    "CS_losing": 2,
+    "CS_losing_despite_positive_gain": 2,
+    "CS_gain_positive": 16,
+    "ES_gain_larger": 17,
+    "ES_gain_larger_ci_lo_gt0": 8
+  },
+  "Ltr_ge_960_3b-std": {
+    "ES_losing": 0,
+    "CS_losing": 3,
+    "CS_losing_despite_positive_gain": 2,
+    "CS_gain_positive": 17,
+    "ES_gain_larger": 18,
+    "ES_gain_larger_ci_lo_gt0": 12
+  },
+  "all_3a": {
+    "ES_losing": 4,
+    "CS_losing": 16,
+    "CS_losing_despite_positive_gain": 12,
+    "CS_gain_positive": 14,
+    "ES_gain_larger": 15,
+    "ES_gain_larger_ci_lo_gt0": 11
+  },
+  "all_3b-IQR": {
+    "ES_losing": 0,
+    "CS_losing": 2,
+    "CS_losing_despite_positive_gain": 2,
+    "CS_gain_positive": 17,
+    "ES_gain_larger": 17,
+    "ES_gain_larger_ci_lo_gt0": 8
+  },
+  "all_3b-std": {
+    "ES_losing": 0,
+    "CS_losing": 4,
+    "CS_losing_despite_positive_gain": 4,
+    "CS_gain_positive": 18,
+    "ES_gain_larger": 18,
+    "ES_gain_larger_ci_lo_gt0": 14
+  },
+  "Ltr_ge_960": {
+    "delta_prov_range": [
+      3.975277798556064,
+      11.904041040658761
+    ],
+    "loso_range": [
+      2.642541406408022,
+      13.408597669555958
+    ],
+    "all_loso_positive": 18
+  },
+  "all": {
+    "delta_prov_range": [
+      3.6964313271280664,
+      10.055481078211997
+    ],
+    "loso_range": [
+      2.4641369905230155,
+      12.42131497848817
+    ],
+    "all_loso_positive": 18
+  },
+  "never_clipped": {
+    "delta_prov_range": [
+      3.9175645806863035,
+      11.190878907117584
+    ],
+    "loso_range": [
+      2.066315761184614,
+      12.434506580421774
+    ],
+    "all_loso_positive": 18
+  },
+  "definition": "AP differences in pp. Delta0 uses one shared clean score per target and seed. ES/CS delta20 = defense minus Dirty at 20%, G20 = delta20 minus delta0. delta_prov = CS minus ES Dirty AP. hit_ES_minus_CS: fraction of top-3 slots occupied by injected-window neighbors among evaluation windows overlapping >=1 anomaly, ES minus CS in pp. Seeds averaged per file before file means. Intervals are 10k source-paired marginal percentile intervals (seed 2027). LOSO removes one source from aggregation only. Never-clipped targets have no changed injected entries in any of nine seed/morphology pairs (tolerance 1e-10)."
+}

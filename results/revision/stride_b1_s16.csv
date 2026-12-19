@@ -1,0 +1,4 @@
+baseline,n,sources,3a_minus_baseline,positive_sources,ci_lo,ci_hi,stride
+b1_w2_ev3nn,265,22,3.19536298,12,-0.44455631,8.65818539,16
+b1_selftrim_w2_10,265,22,4.28279491,14,0.62396856,9.72257603,16
+b1_w2_ev5th,265,22,2.93612847,15,0.52191890,6.65045066,16
