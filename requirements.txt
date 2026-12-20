@@ -1,0 +1,18 @@
+# Linux, main environment, Python 3.11. Offline checks use PyTorch on CPU.
+numpy==2.3.2
+scipy==1.16.1
+pandas==2.3.1
+scikit-learn==1.7.1
+matplotlib==3.10.5
+torch==2.7.1
+threadpoolctl==3.7.0
+tqdm>=4.66,<5.0
+
+# CPU indexes for the raw systems experiments. Full runs also need CUDA PyTorch.
+faiss-cpu==1.16.0
+
+# R2 only. Install these in TSFM_PYTHON_BIN alongside CUDA PyTorch and the
+# scientific Python stack described in REPRODUCTION.md.
+# chronos-forecasting==2.3.2
+# transformers==4.57.1
+# accelerate==1.15.0

@@ -1,0 +1,4 @@
+method,cpu,threads,warmups,rounds,R_eff,build_med_ms,build_iqr_ms,min_ms,max_ms,process_med_ms
+weighted_kmeans,52,1,5,20,20,58.041519,0.998684,56.522516,60.673314,58.046919
+lof_mm,52,1,5,20,1843,74.394641,2.601384,70.954087,78.216783,74.400123
+lof_direct,52,1,5,20,1843,74.5472,2.084744,71.633782,78.397657,74.552152

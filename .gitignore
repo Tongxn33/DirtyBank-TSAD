@@ -1,0 +1,37 @@
+# Local setup
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+*.pem
+*.key
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# External observations, checkpoints and native intermediates
+/data/TSB-AD*/
+/checkpoints/
+/models/
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.so
+
+# Generated manuscript and preview files
+**/authors.tex
+*.aux
+*.blg
+*.bbl
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+/paper_vldb2027/VLDB-Template-main/main.pdf
+/paper_vldb2027/VLDB-Template-main/figures/*.*
+/results/approved_figures/
