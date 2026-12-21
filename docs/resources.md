@@ -13,21 +13,10 @@ Start from a separate working copy. Keep downloads outside the repository. The [
 | `PAANO_SRC_DIR` | [PaAno](https://github.com/jinnnju/PaAno) | Checkout containing `model.py` and `utils/utils.py` |
 | `CHRONOS2_DIR` | [amazon/chronos-2](https://huggingface.co/amazon/chronos-2) | Local model snapshot including `config.json` and weight files. Download the actual binaries. Git LFS pointers alone will fail. |
 
-The historical PaAno commit and Chronos-2 weight revision are not pinned in this snapshot. Record the exact revisions used in a new experiment. The dataset digests and archived scores allow separate checks of data identity and reported aggregates.
-
-## Check the local data
-
-Run this optional check from a writable copy with the saved results and the main Python environment. Set `TSBAD_DATA_DIR` first. It reads all 530 evaluation files, verifies the file digests and channel counts, then rebuilds the ordered header signatures and controls. The output should agree with [headers.csv](../results/v6/controls/headers.csv). Preserve the original for comparison.
-
-```bash
-python src/v6_controls.py --raw
-python src/v6_verify.py
-```
+For the reported runs, compare local files against the SHA-256 digests in the staging records inside the complete archive. See [execution environments and provenance](../recorded/EXECUTION.md). The upstream revisions used in the earlier full sweeps were not pinned. Keep a record of the source and weight revisions used for any new run.
 
 ## Prepare the raw computing environment
 
-Use Linux, Bash, a CUDA GPU with bfloat16 support and CUDA-enabled PyTorch. The [requirements](../requirements.txt) cover the main Python 3.11 environment. For R2 install the additional Chronos packages specified in the [raw pipeline](../REPRODUCTION.md#run-the-raw-pipeline). Use `TSFM_PYTHON_BIN` for a separate environment. A Python 3.10 interpreter needs compatible scientific packages in place of the Python 3.11 pins.
+Use Linux with Bash, a C++17 compiler, CUDA and two Python environments as described in [the runtime table](../recorded/EXECUTION.md#runtime-environments-used). Set PY1 for R1 fitting and PY2 for the other stages. The [raw instructions](../REPRODUCTION.md#run-the-raw-pipeline) explain how to train the R1 encoders from the original series. The driver checks the 530 input files against their recorded hashes.
 
-The native V6 replay kernels require GNU `g++` with C++17 and OpenMP. The driver checks this before the expensive runs. Test the compiler separately with `python scripts/check_compiler.py`. If the temporary filesystem blocks loading shared libraries, point `TMPDIR` to an executable, writable directory. No compiler is needed for the offline checks.
-
-Follow the [cache instructions](../REPRODUCTION.md#cache-behavior) and [full commands](../REPRODUCTION.md#run-the-raw-pipeline). The original measurements include GPU timings and approximate retrieval. Record hardware and library versions when comparing new measurements. See [provenance](../NOTICE.md) for data and software terms.
+The lightweight offline check uses [requirements-check.txt](../requirements-check.txt). The environment files from the original experiments serve the separate workloads documented inside the embedded input.

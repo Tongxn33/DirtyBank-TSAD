@@ -48,9 +48,9 @@
 \IfFileExists{authors.tex}{\input{authors.tex}}{}
 
 \begin{abstract}
-A detector can miss a fault when its nearest match is a past occurrence. How sensitive is the measured performance loss to the way a benchmark constructs the history? We test learned patches, frozen embeddings and raw windows on 213 univariate and multivariate TSB-AD files. We fix test suffixes, reference starts and injection slots within each of three burst patterns. At 20\% nominal contamination, mean per-file average precision (AP) for unfiltered 3-NN is 3.70--10.06 percentage points lower when we replay earlier faults from the same series than when we inject rescaled faults from peers. All 18 mean gaps remain positive after omitting any one source.
+A detector can miss a fault when its nearest match is a past occurrence. We study how a benchmark's choice of historical faults affects the measured loss in average precision (AP). On 213 univariate and multivariate TSB-AD files, we fix test suffixes, reference starts and injection slots. We test learned patches, frozen embeddings and raw windows. At 20\% nominal contamination, mean per-file AP for unfiltered 3-NN is 3.70--10.06 percentage points lower under same-series replay than under injection of rescaled peer faults. All 18 gaps remain positive after omitting any one source. At 5\%, they shrink to 0.44--7.36 points and six marginal 95\% intervals include zero.
 
-The temporal support filter 3b-std narrows all 12 mean gaps for localized bursts even after dropping any source. For dispersed bursts, 3b-std narrows all six gaps with equal file weights but widens three with equal source weights. We also evaluate raw windows with fixed scaling and direct distances. On anomalous queries, the mean normalized score drop is larger under replay than under peer injection. The multivariate AP gaps narrow, and two of the three 95\% confidence intervals include zero. In a separate analysis of 403 chronological splits, label-based bank reconstruction raises mean AP by 3.45--13.37 percentage points. Filtering sometimes costs more AP on clean histories than it recovers under contamination.
+The gap depends on how faults are transformed. For a single burst at 20\%, we select the peer event closest in duration to the replayed event and apply the same gain to both. With fixed scaling of raw windows, the gaps are 8.50 points on univariate series and 2.33 on multivariate series. Dividing each snippet by its root mean square before tapering narrows these gaps to 0.43 and 0.38 points. At 20\%, the temporal support filter 3b-std narrows all 12 gaps for localized bursts even after dropping any source. For dispersed bursts, the filter widens three of the six gaps when sources receive equal weight. On 403 chronological splits, label-based bank reconstruction raises mean AP by 3.45--13.37 points. Filtering can recover some loss and still trail unfiltered retrieval.
 \end{abstract}
 
 \maketitle
@@ -64,15 +64,15 @@ The temporal support filter 3b-std narrows all 12 mean gaps for localized bursts
 \section{Introduction}
 \label{sec:intro}
 
-An industrial monitor indexes the past month of observations and scores new windows by their distance to the nearest indexed windows. Last week's outage may be the closest match for today's outage. The match lowers the anomaly score precisely when the monitor should raise an alarm.
+An industrial monitor scores a window by its distance to past windows. Last week's outage may be the closest match for today's. A persistent fault can also become its own reference, as observed in water metering~\cite{tarubinga2026water}. Our paired tests focus on distinct events.
 
-Even curated histories can contain faults. Of 530 TSB-AD evaluation files, 55 have labeled anomalies in the nominal training prefix (35 of 350 univariate and 20 of 180 multivariate files)~\cite{liu2024tsbad}. Other prefixes may contain unannotated faults. Instance-based methods for time-series anomaly detection (TSAD) can index raw windows, learned patches and frozen embeddings~\cite{paparrizos2022tsbuad,schmidl2022timeeval,park2026paano,ansari2025chronos2,zhu2026oneliners}.
+Of 530 TSB-AD files, 55 have labeled anomalies in the nominal training prefix (35/350 univariate and 20/180 multivariate)~\cite{liu2024tsbad}. Other faults may go unlabeled. Instance-based methods for time-series anomaly detection (TSAD) index raw windows, learned patches or frozen embeddings~\cite{paparrizos2022tsbuad,schmidl2022timeeval,park2026paano,ansari2025chronos2,zhu2026oneliners}.
 
-How should a benchmark recreate last week's outage? Call the series being scored the \emph{target} and an event copied into its history a \emph{donor}. Reusing a test fault, as in a training stress test~\cite{tang2024mma}, gives the detector a preview of the event to be found. We retain this naive construction as a diagnostic. EventSplit (ES) instead replays earlier faults from the target. CrossSeries (CS) imports rescaled faults from a peer in the same collection.
+How should a benchmark recreate last week's outage? We call the series under test the \emph{target} and the injected event a \emph{donor}. Injecting a test fault~\cite{li2022robust,tang2024mma} previews the event to be detected. We use this naive arm as a diagnostic. EventSplit (ES) replays earlier faults from the target. CrossSeries (CS) imports rescaled faults from peers in the same collection.
 
-Figure~\ref{fig:paired} compares these protocols. TRIAX reports different outcomes for same- and cross-entity training contamination~\cite{tabasi2026contamination}. In a bank we can fix which references are exposed and track which become neighbors. The resulting mean AP gaps of 3.70--10.06 percentage points (pp) include event selection and rescaling.
+TRIAX reports different outcomes for same- and cross-entity training contamination~\cite{tabasi2026contamination}. In a reference bank we can fix which windows are exposed and track which become neighbors. The protocols in Figure~\ref{fig:paired} differ by 3.70--10.06 percentage points (pp) in mean AP at 20\% nominal contamination. This gap reflects both donor selection and waveform transformation.
 
-A past fault can supply a close match, distort channel scales or change a learned representation. Pruning references after fitting addresses only the first problem. How much can filtering recover, and what does it cost on clean history?
+Faults can supply close matches, distort scales or change a learned representation. Pruning after fitting addresses only the first problem.
 
 \begin{figure*}[t]
   \centering
@@ -82,7 +82,7 @@ A past fault can supply a close match, distort channel scales or change a learne
   \label{fig:paired}
 \end{figure*}
 
-\textbf{Contributions.} We link two protocols. Protocol A measures the benefit of rebuilding observed banks. Protocol B matches exposure across donor pools in paired runs and separates recovery from the cost of filtering clean histories. We isolate encoder training from bank changes and check how scaling and approximate retrieval affect detection.
+\textbf{Contributions.} Protocol A measures the benefit of rebuilding an observed bank. Protocol B varies donors and waveform transformations at fixed exposure. We separate training from bank effects, compare pruning policies at equal retention and measure filtering costs on clean histories.
 
 % ============================================================================
 \section{Reference banks and self-masking}
@@ -96,7 +96,7 @@ Let $S$ contain $R=\min(2048,L_{\mathrm{tr}}-W+1)$ evenly spaced historical wind
   a_{k\text{-NN}}(q_t; \mathcal{B}) = \frac{1}{k} \sum_{j=1}^{k} d_{(j)}(q_t, \mathcal{B}), \qquad (k = 3),
   \label{eq:knn}
 \end{equation}
-where $d_{(j)}$ is the $j$th ordered distance. Each point receives the mean score of all evaluation windows covering it~\cite{park2026paano}. This offline rule can use future samples.
+where $d_{(j)}$ is the $j$th distance in ascending order. Each point receives the mean score of all windows covering it~\cite{park2026paano}. This offline rule can use future samples. With Euclidean distance, the window score is the empirical distance to a measure of order 1 and mass $3/R$~\cite{gu2019dtm}. The separation guarantee assumes independent samples and a mass parameter above the contamination fraction. Our windows overlap, and $3/R$ can fall below the contaminated fraction.
 
 \textbf{What changes when a fault enters the bank?} A window is dirty if it overlaps a labeled anomaly or an injection slot. Let $\rho_{\rm pt}$, $\rho_{\rm win}$ and $\rho_{\rm bank}$ be the fractions of affected points, windows and sampled references. An interior burst of $\ell$ points affects $\ell+W-1$ starts. In Figure~\ref{fig:paired}(a), 100 of 500 points affect 195 of 405 references, nearly half the bank. Matching the slots and reference starts thus holds exposure fixed. The donor can still change which of these references a query retrieves.
 
@@ -114,7 +114,7 @@ We inject one burst (\textbf{M1}), four nearby bursts (\textbf{M2}) or sixteen d
 Table~\ref{tab:cohorts} summarizes the univariate (U) and multivariate (M) TSB-AD evaluation files~\cite{liu2024tsbad}. Each named collection is a source.
 
 \begin{table}[t]
-  \caption{TSB-AD cohorts. Lengths are medians. Parentheses give the fraction of histories shorter than $10W$. Minimum history lengths are 250 (U) and 298 (M) in A and 500 in B.}
+  \caption{Cohorts and scoring. Lengths are medians. G denotes GEMM and D direct distance. Stars mark the $\pm10^6$ cap.}
   \label{tab:cohorts}
   \centering
   \footnotesize
@@ -128,6 +128,10 @@ Table~\ref{tab:cohorts} summarizes the univariate (U) and multivariate (M) TSB-A
       & U & 265 & 22 & 8,889  & 8,889 (10.6\%)  & 155 RD, 110 ZD \\
       & M & 138 & 17 & 17,498 & 17,497 (2.2\%)  & 108 RD, 30 ZD \\
     \midrule
+    \multirow{2}{*}{\textbf{B (pair)}}
+      & U & 129 & 15 & 9,925 & 4,559 (17.1\%) & ES suffix \\
+      & M & 84 & 10 & 54,636 & 7,176 (8.3\%) & ES suffix \\
+    \midrule
     \multirow{2}{*}{\textbf{B (ES)}}
       & U & 154 & 20 & 14,239 & 5,495 (14.3\%)  & $\ge 2$ events \\
       & M & 113 & 16 & 27,115 & 10,766 (7.1\%)  & $\ge 2$ events \\
@@ -136,18 +140,31 @@ Table~\ref{tab:cohorts} summarizes the univariate (U) and multivariate (M) TSB-A
       & U & 290 & 16 & 14,364 & 2,830 (21.0\%)  & $310\to290$ \\
       & M & 131 & 10 & 32,300 & 3,618 (12.2\%)  & $150\to131$ \\
     \bottomrule
-    \multicolumn{7}{@{}l}{\scriptsize CS counts before and after excluding repeated targets.}
+    \multicolumn{7}{@{}l}{\scriptsize Parentheses give shares below $10W$. CS arrows show target exclusions.}
+  \end{tabular}}
+  \par\smallskip
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lllll@{}}
+    \toprule
+    \textbf{Result} & \textbf{Cohort} & \textbf{Suffix} & \textbf{R2} & \textbf{R3 scale / search}\\
+    \midrule
+    Table~\ref{tab:protoA_main} & A & second half & G & history / D\\
+    Fig.~\ref{fig:paired}, Table~\ref{tab:antileakage}(a) & B pair & ES & G & refit / G$^*$\\
+    Panel 1 & B pair & ES & --- & clean / D\\
+    M1 matching & B pair & ES & --- & clean / G$^*$\\
+    Table~\ref{tab:protoB_summary} & B full & ES or CS & chord & refit / D\\
+    \bottomrule
   \end{tabular}
 }
 \end{table}
 
 \subsection{Protocol A with observed history}
 \label{sec:protoA_design}
-Only 55 nominal training prefixes contain labeled faults. To study more observed recurrences, we split the post-training segment $[\mathrm{tr},T)$ at $\mathrm{mid}=\mathrm{tr}+\lfloor(T-\mathrm{tr})/2\rfloor$. We score $[\mathrm{mid},T)$ against $[\mathrm{tr},\mathrm{mid})$, keeping all events as supplied, including synthetic ones. The encoder and unfiltered detector see no labels.
+To observe more recurrences, we split $[\mathrm{tr},T)$ at $\mathrm{mid}=\mathrm{tr}+\lfloor(T-\mathrm{tr})/2\rfloor$. We score $[\mathrm{mid},T)$ against $[\mathrm{tr},\mathrm{mid})$ with all supplied events, including synthetic ones.
 
-We drop 80 U and 36 M single-class suffixes. The Oracle Clean Bank (OrCB) removes windows touching labeled faults, uniformly samples up to 2,048 remaining starts and keeps the encoder and scaler fixed. Five U and six M files have no eligible windows. Minimum bank sizes are 30 on U and eight on M. Of the remaining 265 U and 138 M files, 155 U and 108 M have labeled historical faults (RD). The other 110 U and 30 M have none (ZD). Restoring the six M files with OrCB set to Dirty lowers R3-M Dirty and OrCB AP by 1.46 and 1.61 points, respectively.
+We exclude 80 U and 36 M single-class suffixes. The Oracle Clean Bank (OrCB) samples up to 2,048 starts uniformly among windows free of labeled faults, keeping the encoder and scaler fixed. Five U and six M files have no eligible windows. The smallest remaining banks have 30 and eight references. Among 265 U and 138 M histories, 155 U and 108 M contain labeled faults (RD). The rest have none (ZD).
 
-Rebuilding can shrink the bank or change its coverage. Protocol B fixes the reference positions.
+The gain measures label-based reconstruction on eligible histories. Both bank size and temporal coverage can change.
 
 \subsection{Protocol B with controlled injection}
 \label{sec:protoB_design}
@@ -162,28 +179,28 @@ We require a clean prefix ($H=\mathrm{tr}\ge500$, no labeled anomalies) and a su
 \textbf{Event sampling.} For a slot of length $\ell$, draw uniformly with replacement from events of length at least $\min(8,\ell)$, using all events if none qualify. If the event spans at least $\ell$ points, draw a uniform crop. Otherwise repeat the event followed by its reversal from a uniform phase. Multiply deviations from the target median by a uniform factor in $[0.9,1.1]$ and use a cosine taper of width $\min(6,\lfloor\ell/4\rfloor)$ at both ends, skipping widths below two. At 20\% ES M1, 140 of 154 U and 103 of 113 M targets require repetition.
 
 \begin{table*}[t]
-\caption{Protocol B at 20\% (AP in pp). (a) Dirty changes from clean history under naive, ES and CS injection. Gap is CS minus ES for Dirty. Reduction subtracts the 3b-std gap from the Dirty gap. Brackets give marginal 95\% source intervals. Only Dirty gaps use $p_H$ (Holm over 18). R1 uses CleanEnc, R2 and R3 use GEMM, and R3 refits HB with a $\pm10^6$ cap. (b) Full CS on M. M1 / M2 / M3 differences compare 3a with Dirty on R2 and dirty with clean training on the restored R1 bank.}
+\caption{Protocol B (AP in pp). (a) At 20\%, ES and CS give changes in Dirty AP from clean history. Gap and Src. give CS minus ES with equal weights for files and sources, respectively. Red. is the file-weighted gap reduction with 3b-std. At 5\%, we report the file-weighted gap for Dirty. Brackets show marginal 95\% source bootstrap intervals. B and F mark significant file-weighted gaps at 20\% under bootstrap and sign-flip tests, respectively (Holm correction across 18 gaps for each test). (b) Full CS on M, M1 / M2 / M3. R2 compares 3a with Dirty. R1 compares dirty with clean training on the restored bank.}
 \label{tab:antileakage}
 \centering
 \setlength{\tabcolsep}{2.6pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llrrrcrr@{\hskip 9pt}rrrcrr@{}}
+\begin{tabular}{@{}llrrcrrc@{\hskip 9pt}rrcrrc@{}}
 \toprule
 \multicolumn{2}{@{}l}{\textit{(a) Paired}} & \multicolumn{6}{c}{\textbf{Univariate (129 files, 15 sources)}} & \multicolumn{6}{c}{\textbf{Multivariate (84 files, 10 sources)}}\\
 \cmidrule(lr){3-8}\cmidrule(lr){9-14}
-Track & & Naive & ES & CS & Gap [95\% CI] & $p_H$ & Reduction [CI] & Naive & ES & CS & Gap [95\% CI] & $p_H$ & Reduction [CI]\\
+Track & & ES & CS & Gap [95\% CI] & Src. & 5\% & Red. [CI] & ES & CS & Gap [95\% CI] & Src. & 5\% & Red. [CI]\\
 \midrule
-\textbf{R1} & M1 & $-24.73$ & $-13.73$ & $-4.44$ & $9.29\,[2.86,15.97]$ & 0.0132 & $7.00\,[2.63,11.79]$ & $-15.35$ & $-9.17$ & $-1.44$ & $7.73\,[2.15,14.50]$ & 0.0036 & $5.95\,[0.82,11.80]$ \\
- & M2 & $-27.36$ & $-16.92$ & $-7.25$ & $9.67\,[3.03,16.09]$ & 0.0048 & $5.90\,[1.94,10.35]$ & $-19.85$ & $-12.89$ & $-2.83$ & $10.06\,[3.07,17.93]$ & 0.0036 & $7.05\,[0.98,14.06]$ \\
- & M3 & $-28.47$ & $-21.65$ & $-14.74$ & $6.91\,[0.49,13.74]$ & 0.0720 & $1.00\,[-1.07,3.32]$ & $-15.76$ & $-9.96$ & $-4.16$ & $5.81\,[1.61,10.52]$ & 0.0036 & $0.65\,[-2.28,3.33]$ \\
+\textbf{R1} & M1 & $-13.74$ & $-4.41$ & $9.33\,[2.89,16.05]^{\mathrm{B}}$ & $10.13$ & $6.53$ & $7.03\,[2.66,11.80]$ & $-9.16$ & $-1.44$ & $7.72\,[2.15,14.49]^{\mathrm{B}}$ & $8.74$ & $7.36$ & $5.95\,[0.84,11.79]$ \\
+ & M2 & $-16.92$ & $-7.33$ & $9.59\,[2.99,15.97]^{\mathrm{B}}$ & $10.40$ & $6.62$ & $5.80\,[1.90,10.25]$ & $-12.89$ & $-2.83$ & $10.06\,[3.07,17.92]^{\mathrm{BF}}$ & $10.05$ & $4.05$ & $7.06\,[0.98,14.07]$ \\
+ & M3 & $-21.65$ & $-14.72$ & $6.94\,[0.48,13.79]$ & $6.84$ & $1.86$ & $0.98\,[-1.08,3.24]$ & $-9.95$ & $-4.15$ & $5.80\,[1.61,10.49]^{\mathrm{B}}$ & $6.01$ & $1.95$ & $0.75\,[-1.94,3.37]$ \\
 \addlinespace[1.4pt]
-\textbf{R2} & M1 & $-17.75$ & $-7.95$ & $-2.03$ & $5.93\,[2.08,10.64]$ & 0.0056 & $2.69\,[0.80,5.17]$ & $-16.27$ & $-8.30$ & $-1.60$ & $6.70\,[2.05,12.85]$ & 0.0036 & $3.58\,[0.42,8.45]$ \\
- & M2 & $-18.70$ & $-9.77$ & $-3.35$ & $6.42\,[2.71,10.87]$ & 0.0036 & $2.69\,[0.77,5.19]$ & $-19.78$ & $-9.40$ & $-2.40$ & $7.00\,[2.07,12.96]$ & 0.0040 & $3.51\,[0.17,8.72]$ \\
- & M3 & $-19.51$ & $-12.80$ & $-8.34$ & $4.46\,[-0.13,8.97]$ & 0.0720 & $0.52\,[-0.15,1.37]$ & $-17.28$ & $-9.11$ & $-4.37$ & $4.74\,[1.27,10.29]$ & 0.0040 & $0.43\,[-0.64,1.54]$ \\
+\textbf{R2} & M1 & $-7.95$ & $-2.05$ & $5.90\,[2.08,10.57]^{\mathrm{B}}$ & $6.24$ & $3.92$ & $2.72\,[0.83,5.21]$ & $-8.30$ & $-1.60$ & $6.70\,[2.05,12.85]^{\mathrm{B}}$ & $9.12$ & $4.32$ & $3.58\,[0.42,8.45]$ \\
+ & M2 & $-9.77$ & $-3.49$ & $6.28\,[2.71,10.58]^{\mathrm{BF}}$ & $7.04$ & $3.24$ & $2.69\,[0.77,5.19]$ & $-9.40$ & $-2.40$ & $7.00\,[2.07,12.96]^{\mathrm{B}}$ & $8.89$ & $3.30$ & $3.51\,[0.17,8.72]$ \\
+ & M3 & $-12.80$ & $-8.24$ & $4.56\,[-0.09,9.14]$ & $4.37$ & $1.11$ & $0.47\,[-0.23,1.34]$ & $-9.11$ & $-4.37$ & $4.74\,[1.27,10.29]^{\mathrm{B}}$ & $7.35$ & $1.30$ & $0.43\,[-0.64,1.54]$ \\
 \addlinespace[1.4pt]
-\textbf{R3} & M1 & $-18.48$ & $-11.17$ & $-2.52$ & $8.65\,[2.30,19.46]$ & 0.0036 & $7.15\,[0.44,18.36]$ & $-9.68$ & $-5.61$ & $-0.57$ & $5.04\,[1.29,11.02]$ & 0.0220 & $3.23\,[0.49,6.98]$ \\
- & M2 & $-17.48$ & $-10.45$ & $-5.02$ & $5.43\,[1.99,10.30]$ & 0.0036 & $3.99\,[0.22,9.22]$ & $-8.44$ & $-4.67$ & $-0.55$ & $4.13\,[0.48,10.02]$ & 0.0720 & $2.80\,[0.23,6.39]$ \\
- & M3 & $-11.96$ & $-8.96$ & $-3.66$ & $5.30\,[2.99,8.01]$ & 0.0036 & $0.92\,[0.18,1.79]$ & $-6.68$ & $-4.50$ & $-0.80$ & $3.70\,[0.50,9.88]$ & 0.0720 & $0.94\,[0.01,2.36]$ \\
+\textbf{R3} & M1 & $-11.17$ & $-2.47$ & $8.70\,[2.31,19.54]^{\mathrm{B}}$ & $6.78$ & $5.58$ & $7.20\,[0.45,18.40]$ & $-5.61$ & $-0.57$ & $5.04\,[1.29,11.02]^{\mathrm{B}}$ & $8.13$ & $1.65$ & $3.23\,[0.49,6.98]$ \\
+ & M2 & $-10.45$ & $-4.98$ & $5.47\,[1.99,10.36]^{\mathrm{BF}}$ & $4.58$ & $2.14$ & $4.00\,[0.22,9.23]$ & $-4.67$ & $-0.55$ & $4.13\,[0.48,10.02]$ & $7.18$ & $1.41$ & $2.80\,[0.23,6.39]$ \\
+ & M3 & $-8.96$ & $-3.68$ & $5.28\,[2.99,7.97]^{\mathrm{BF}}$ & $4.48$ & $1.70$ & $0.91\,[0.18,1.76]$ & $-4.50$ & $-0.80$ & $3.70\,[0.50,9.88]$ & $7.12$ & $0.44$ & $0.94\,[0.01,2.36]$ \\
 \midrule
 \multicolumn{2}{@{}l}{\textit{(b) Full CS}} & \multicolumn{4}{c}{By file ($n=150$)} & \multicolumn{4}{c}{By digest ($n=135$)} & \multicolumn{4}{c}{Singletons ($n=131$)}\\
 \multicolumn{2}{@{}l}{R2, 3a} & \multicolumn{4}{c}{$+1.77 / +3.64 / +0.60$} & \multicolumn{4}{c}{$-0.14 / +1.12 / -0.12$} & \multicolumn{4}{c}{$-0.65 / +0.47 / -0.29$}\\
@@ -193,11 +210,9 @@ Track & & Naive & ES & CS & Gap [95\% CI] & $p_H$ & Reduction [CI] & Naive & ES 
 }
 \end{table*}
 
-\textbf{Holding the test fixed.} The sweeps differ in targets and test events. For Figure~\ref{fig:paired} and Table~\ref{tab:antileakage}(a), we score the ES suffix on 129 U and 84 M common targets, each with a unique digest. We exclude that digest and take the first eligible peer per digest in manifest order. The naive diagnostic draws from the test events. Labels define donor pools and evaluation outcomes. Detectors see only the resulting signals.
+\textbf{Holding the test fixed.} For each of 213 distinct targets, all three protocols use the ES test suffix. CS excludes the target digest and takes the first eligible peer per digest in manifest order. Only the naive protocol draws from the target's test events. Algorithm~\ref{alg:paired} keys draws by file, seed (2027--2029) and placement. We reuse $Y_0$ across placements. Only R3 refits its scaler.
 
-In Algorithm~\ref{alg:paired} all tracks share one random stream for slots and one per donor pool, keyed by file, seed (2027--2029) and placement. For each file, track and seed we reuse $Y_0$ across placements.
-
-$\mathrm{Score}_a(P,S,F)$ evaluates Dirty and the temporal baselines on $F$ with starts $S$ in $P$. R1 and R2 reuse queries. R3 refits HB on each prefix, so query vectors can change even at fixed $F$. The artifact links 40,257 slots reconstructed from seeds to 17,253 score records (213 files, three seeds, placements, pools and tracks each). Original retry logs are unavailable.
+Figure~\ref{fig:paired}(b) and Table~\ref{tab:antileakage}(a) report results from the first fully logged paired run. We retain events, crops, phases, amplitudes, starts, masks, R1 fits and scores. At 20\% we score Dirty and all three temporal rules together on clean, ES, CS and naive histories with the same fits. Separate full sweeps use each protocol's own cohort and suffix.
 
 \textbf{Loss and recovery.} In the full sweeps, OrCB restores the original windows at the same starts under the same representation as Dirty. Signed bank loss is Dirty minus OrCB at 20\%. For filter $h$ at nominal rate $r$ (in percent), let $\Delta_r=\mathrm{AP}_h(r)-\mathrm{AP}_{\rm Dirty}(r)$ in percentage points (pp). Recovery $G_{20}=\Delta_{20}-\Delta_0$ can be positive even if $\Delta_{20}<0$. Linear interpolation gives the first crossing $\rho^*$ to $\Delta_r\ge0$. We report zero if $\Delta_0\ge0$ and $>20\%$ if none of the five rates qualifies.
 
@@ -207,7 +222,7 @@ $\mathrm{Score}_a(P,S,F)$ evaluates Dirty and the temporal baselines on $F$ with
 \begin{algorithmic}[1]
 \setlength{\baselineskip}{12.4pt}
 \REQUIRE Matched file $x$, pools $\mathcal D_g$, track $a$, seed $\xi$, placement $p$
-\ENSURE Paired scores (AP, VUS-PR) and realized exposure
+\ENSURE Paired AP scores and realized exposure
 \STATE Fix prefix $P$, raw ES suffix $F$ and reference starts $S$
 \STATE $Y_0\gets\mathrm{Score}_a(P,S,F)$ \hfill\textit{clean baseline}
 \STATE $I\gets\mathrm{Slots}(x,\xi,p,0.20)$ \hfill\textit{shared slots}
@@ -221,13 +236,11 @@ $\mathrm{Score}_a(P,S,F)$ evaluates Dirty and the temporal baselines on $F$ with
 
 \subsection{Representations and comparison methods}
 \label{sec:paradigms}
-We match initial bank budgets within each track. We cannot verify that all settings were fixed before inspecting TSB-AD. Section~\ref{sec:related} tests sensitivity on the same archive.
+\textbf{R1, PaAno-derived embeddings.} We use the PaAno encoder with reversible instance normalization~\cite{park2026paano,kim2022revin}. We replace centroid representatives with uniform sampling in time and use chord distance $\sqrt{\max(0,2-2x^\top y)}$ on 64-dimensional unit vectors. Per file and seed we keep the lowest-loss fit over 100 AdamW updates (batch up to 512, cosine decay from $10^{-4}$ to $10^{-5}$). We train on observed history in A and the clean prefix in B (CleanEnc), freezing the fit across donor pools. DirtyEnc retrains at 20\%.
 
-\textbf{R1, learned patches.} PaAno with reversible instance normalization~\cite{park2026paano,kim2022revin} yields 64-dimensional unit vectors. We use chord distance $\sqrt{\max(0,2-2x^\top y)}$ and uniform sampling. Per file and seed we run 100 AdamW updates on batches of up to 512 windows (cosine decay from $10^{-4}$ to $10^{-5}$), retaining the lowest-loss fit. We train on observed history in A and the initial prefix in B (CleanEnc). Algorithm~\ref{alg:paired} freezes this fit across pools and re-encodes the injected banks. DirtyEnc retrains on the injected prefix at 20\%.
+\textbf{R2, frozen embeddings.} Chronos-2~\cite{ansari2025chronos2} runs in bfloat16 without external scaling. Per channel we average the first six tokens in float32, normalize to unit length and divide by $\sqrt C$ before concatenation ($D=768C$). We store float16 vectors and compute distances in float32 by norm expansion (GEMM) or chord distance (Table~\ref{tab:cohorts}). R2 uses stride 16 and includes the last valid start. R1 and R3 use stride 1. We re-encode only affected R2 references.
 
-\textbf{R2, frozen embeddings.} Chronos-2~\cite{ansari2025chronos2} runs in bfloat16 without external scaling. Per channel we average the first six tokens in float32, normalize to unit length and divide by $\sqrt C$ before concatenating ($D=768C$). We store float16 vectors and compute distances in float32. Table~\ref{tab:antileakage}(a) uses Euclidean distances by norm expansion (GEMM), Table~\ref{tab:protoB_summary} uses chord distance via dot products, and Table~\ref{tab:protoA_main} uses both as detailed below. R2 uses a query stride of 16 and includes the last valid start. R1 and R3 use stride 1 (Section~\ref{sec:protoB_stride}). Algorithm~\ref{alg:paired} caches the clean R2 bank and scores across seeds and re-encodes only affected references.
-
-\textbf{R3, raw windows.} For each channel with median $v$, HB subtracts $v$ and divides by $\max(1.4826\,\mathrm{MAD},\mathrm{IQR}/1.349,10^{-3}(1+|v|))$~\cite{rousseeuw1993alternatives,huber2009robust}. We flatten windows and divide by $\sqrt{CW}$ before Euclidean search. We refit HB after injection unless specified. Table~\ref{tab:antileakage}(a) caps scaled values at $\pm10^6$ and uses GEMM. Tables~\ref{tab:protoA_main} and~\ref{tab:protoB_summary} use uncapped direct distances. CS donor clipping precedes either path.
+\textbf{R3, raw windows.} For each channel with median $v$, HB subtracts $v$ and divides by $\max(1.4826\,\mathrm{MAD},\mathrm{IQR}/1.349,10^{-3}(1+|v|))$~\cite{rousseeuw1993alternatives,huber2009robust}. We flatten windows and divide by $\sqrt{CW}$ before Euclidean search. We refit HB after injection unless specified. In Table~\ref{tab:antileakage}(a) the $\pm10^6$ cap acts on scaled features before GEMM. CS donor clipping at $\pm50$ acts before injection.
 
 \textbf{Traditional comparators.} Order-$k$ averages three sorted distances starting at the rounded 10\% or 20\% rank (OK10, OK20). An oracle skips as many neighbors as there are dirty references, leaving at least three. B1 selects the nearest remaining reference and masks starts less than $2W$ from its start. Event-3NN averages the first three distances and Event-5th uses the fifth, repeating the last finite distance if needed. B1-SelfTrim (Trim) runs this search within the bank, allowing self-matches, and prunes above the 90th percentile of third distances before 3-NN. B2 takes the median pointwise percentile rank across Dirty and Order-$k$ at 5, 10 and 20\%.
 
@@ -253,18 +266,8 @@ Here $f_{\rm std}(u)=0.25\,\operatorname{sd}_{\rm pop}(u)$ and $f_{\rm IQR}(u)=\
 
 Adjacent blocks can share observations. Excluding overlaps across boundaries preserves 99.33--99.80\% of keep decisions in the Protocol A R1/R3 audit. The largest mean AP change is $+0.35$ pp (R3-U, $[-0.02,1.20]$). The quantile floor binds in 0.9--4.8\% of audited R1/R3 ES M1 and M2 runs at 20\%, rising to 12.1\% for R3-M M3. We fix the rule across regimes.
 
-\subsection{Metrics and statistical inference}
-\label{sec:metrics}
-We report pointwise AP and volume under the precision--recall surface (VUS-PR)~\cite{paparrizos2022vus,liu2024tsbad} on a 0--100 scale without point adjustment. VUS-PR uses 250 thresholds and estimates the period from up to 20,000 points of the first evaluation channel. Cached and upstream scores agree within $10^{-12}$ on ten series. We average scores across seeds (2027--2029) within each file and weight files equally by default. Averaging files within each digest or source before weighting groups equally targets a typical distinct signal or collection, respectively.
-
-Assuming independent, exchangeable sources, we resample whole sources with replacement 10,000 times (seed 2027, 5,000 draws in Table~\ref{tab:db_anchors})~\cite{cameron2008bootstrap}. Each draw preserves pairs and recomputes the weighted mean. We use marginal 95\% percentile intervals. For two-sided $p$-values we count both tails at zero including ties, add one to each count and the draw total, then double the smaller proportion and cap it at one. We apply Holm correction~\cite{holm1979simple} at 5\% per metric and stated family. For 18 tests the smallest reportable adjusted value is $18(2/10{,}001)\simeq0.0036$.
-
-% ============================================================================
-\section{Chronological history (Protocol A)}
-\label{sec:protoA}
-
 \begin{table*}[t]
-\caption{Protocol A. Descriptive file means (AP / VUS-PR) and source means (AP) combine batches. Trad.$^\dagger$ maximizes file-mean AP over eight candidates. Differences (pp) pair scores from one export and can differ from differences of displayed means. Brackets show marginal 95\% intervals, parentheses positive source counts (22 U, 17 M). Dashes denote unavailable pairs. Stars use Holm over 18 AP contrasts with $p=1$ for five missing pairs. ZD gains over Dirty follow 3a / std / IQR order.}
+\caption{Protocol A. Each column reports file means (AP / VUS-PR) from one scoring run per file and seed. Trad.$^\dagger$ maximizes file-mean AP over eight traditional methods. Differences (pp) use unrounded pairs. Brackets give marginal 95\% source intervals and parentheses count positive sources (22 U, 17 M). Stars mark Holm rejection for 18 AP contrasts with fixed comparators. The two rows above ZD report source means with fixed comparators. ZD gains compare 3a / std / IQR with Dirty.}
   \label{tab:protoA_main}
   \centering
   \scriptsize
@@ -273,54 +276,68 @@ Assuming independent, exchangeable sources, we resample whole sources with repla
   \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l c c c c c c@{}}
     \toprule
-    \textbf{Method} & \textbf{R1 PaAno  U (265)} & \textbf{R1 PaAno  M (138)} & \textbf{R2 Chronos-2  U (265)} & \textbf{R2 Chronos-2  M (138)} & \textbf{R3 Raw  U (265)} & \textbf{R3 Raw  M (138)} \\
+    \textbf{Method} & \textbf{R1 patches  U (265)} & \textbf{R1 patches  M (138)} & \textbf{R2 Chronos-2  U (265)} & \textbf{R2 Chronos-2  M (138)} & \textbf{R3 Raw  U (265)} & \textbf{R3 Raw  M (138)} \\
     \midrule
-    \dirtynn{}     & 46.73 / 52.38 & 38.69 / 43.29 & 42.28 / 50.69 & 42.25 / 46.30 & 59.86 / 65.36 & 52.40 / 55.90 \\
-    Order-$k$ 10\%    & 45.14 / 52.27 & 40.32$^\dagger$ / 44.28 & 39.48 / 47.87 & 47.46 / 51.35 & 50.32 / 54.21 & 49.33 / 52.18 \\
-    Order-$k$ 20\%    & 42.80 / 49.37 & 39.73 / 44.07 & 36.99 / 44.88 & 47.86$^\dagger$ / 51.40 & 48.70 / 51.74 & 49.07 / 51.86 \\
-    B1 Event-3NN      & 47.63 / 53.33 & 39.33 / 44.05 & 43.17 / 51.09 & 42.51 / 46.64 & 61.46$^\dagger$ / 67.01 & 52.47 / 55.99 \\
-    B1 Event-5th      & 48.07$^\dagger$ / 54.17 & 39.27 / 43.56 & 43.37$^\dagger$ / 51.39 & 46.17 / 50.15 & 57.65 / 62.33 & 53.24$^\dagger$ / 56.72 \\
-    B1-SelfTrim 10\%  & 45.35 / 52.18 & 38.49 / 43.24 & 41.96 / 50.52 & 43.66 / 47.79 & 60.65 / 65.76 & 53.20 / 56.67 \\
-    B2 Rank-Med       & 44.64 / 51.91 & 39.31 / 43.50 & 39.71 / 48.21 & 46.99 / 50.83 & 50.77 / 54.96 & 49.67 / 52.75 \\
-    Weighted-kMeans ($K{\le}20$) & 38.20 / 44.56 & 38.16 / 42.14 & 32.71 / 40.02 & 44.52 / 47.88 & 45.53 / 48.69 & 48.18 / 51.25 \\
-    SoftPatch-LOF     & 45.30 / 52.36 & 38.34 / 43.19 & 41.66 / 49.99 & 42.86 / 46.93 & 59.03 / 64.32 & 52.44 / 56.01 \\
+    \dirtynn{} & 46.73 / 52.38 & 38.68 / 43.28 & 42.39 / 50.75 & 42.27 / 46.32 & 59.86 / 65.36 & 52.40 / 55.90 \\
+    Order-$k$ 10\% & 45.13 / 51.58 & 40.34$^\dagger$ / 44.72 & 39.48 / 47.87 & 47.49 / 51.37 & 50.32 / 54.21 & 49.33 / 52.18 \\
+    Order-$k$ 20\% & 42.80 / 49.35 & 39.73 / 44.08 & 37.00 / 44.88 & 47.87$^\dagger$ / 51.40 & 48.70 / 51.74 & 49.07 / 51.86 \\
+    B1 Event-3NN & 47.64 / 53.34 & 39.32 / 44.04 & 43.16 / 51.06 & 42.51 / 46.64 & 61.46$^\dagger$ / 67.01 & 52.47 / 55.99 \\
+    B1 Event-5th & 48.07$^\dagger$ / 54.17 & 39.26 / 43.56 & 43.39$^\dagger$ / 51.39 & 46.19 / 50.14 & 57.65 / 62.33 & 53.24$^\dagger$ / 56.72 \\
+    B1-SelfTrim 10\% & 46.81 / 52.51 & 39.17 / 44.10 & 41.99 / 50.58 & 43.68 / 47.80 & 60.65 / 65.76 & 53.20 / 56.67 \\
+    B2 Rank-Med & 45.74 / 52.22 & 40.12 / 44.49 & 39.70 / 48.21 & 47.00 / 50.84 & 50.77 / 54.96 & 49.67 / 52.75 \\
+    Weighted-$k$Means ($K{\le}20$) & 38.32 / 44.70 & 38.05 / 42.02 & 32.50 / 39.82 & 45.20 / 48.34 & 45.53 / 48.69 & 48.18 / 51.25 \\
+    SoftPatch-LOF & 46.44 / 52.45 & 39.13 / 43.85 & 41.64 / 49.98 & 42.88 / 46.94 & 59.03 / 64.32 & 52.44 / 56.01 \\
     \midrule
-    \ordknown{}& 50.53 / 57.28 & 44.39 / 48.66 & 43.75 / 52.38 & 51.76 / 55.60 & 57.62 / 62.20 & 50.43 / 53.51 \\
-    \mthreea{} & 48.88 / 54.95 & 42.48 / 47.19 & 46.30 / 54.75 & 52.91 / 56.58 & 60.25 / 64.85 & 54.07 / 57.33 \\
-    \mthreebstd{}  & 48.77 / 54.63 & 41.90 / 46.63 & 44.44 / 53.19 & 51.35 / 54.72 & 61.49 / 66.67 & 54.77 / 58.02 \\
-    \mthreebiqr{}& 49.49 / 55.27 & 41.60 / 46.36 & 44.30 / 53.06 & 48.71 / 52.25 & 62.02 / 67.20 & 54.84 / 58.14 \\
-    \orcb{}& 54.45 / 60.66 & 48.72 / 52.88 & 48.54 / 57.63 & 55.62 / 59.48 & 63.97 / 69.18 & 55.85 / 59.07 \\
+    \ordknown{} & 50.55 / 56.56 & 44.44 / 49.08 & 43.86 / 52.44 & 51.79 / 55.62 & 57.62 / 62.20 & 50.43 / 53.51 \\
+    \mthreea{} & 48.89 / 54.95 & 42.47 / 47.19 & 46.27 / 54.69 & 52.92 / 56.54 & 60.25 / 64.85 & 54.07 / 57.33 \\
+    \mthreebstd{} & 48.76 / 54.62 & 41.92 / 46.64 & 44.44 / 53.19 & 51.37 / 54.75 & 61.49 / 66.67 & 54.77 / 58.02 \\
+    \mthreebiqr{} & 49.49 / 55.27 & 41.60 / 46.35 & 44.30 / 53.07 & 48.70 / 52.25 & 62.02 / 67.20 & 54.84 / 58.14 \\
+    \orcb{} & 54.45 / 60.65 & 48.71 / 52.87 & 48.66 / 57.69 & 55.64 / 59.49 & 63.97 / 69.18 & 55.85 / 59.07 \\
     \midrule
-    \orcb{} $-$ Dirty & $7.71\,[2.81,\,13.87]$ & $10.04\,[1.61,\,16.45]$ & $6.26\,[1.25,\,13.13]$ & $13.37\,[1.77,\,27.42]$ & $4.11\,[0.75,\,10.36]$ & $3.45\,[0.86,\,6.01]$ \\
-    Comparator$^\dagger$ & B1-5th (48.07) & OK10 (40.32) & B1-5th (43.37) & OK20 (47.86) & B1-3NN (61.46) & B1-5th (53.24) \\
-    \mthreea{} $-$ Trad.$^\dagger$ & $0.82\,[-0.79,\,3.04]$ (14) & $2.12\,[-2.95,\,7.49]$ (11) & $\bm{2.93\,[0.52,\,6.63]}^\star$ (16) & $\bm{5.06\,[1.15,\,9.22]}^\star$ (12) & --- & $0.83\,[-0.36,\,2.56]$ (6) \\
-    \mthreebstd{} $-$ Trad.$^\dagger$ & $0.70\,[-1.72,\,3.09]$ (9) & $1.51\,[-2.65,\,7.18]$ (10) & $1.03\,[-0.75,\,2.93]$ (12) & $3.47\,[-2.30,\,8.96]$ (11) & $0.03\,[-2.21,\,2.45]$ (11) & $\bm{1.54\,[0.29,\,2.96]}^\star$ (11) \\
-    \mthreebiqr{} $-$ Trad.$^\dagger$ & $1.42\,[-1.00,\,3.68]$ (12) & --- & --- & --- & $0.56\,[-1.36,\,2.74]$ (12) & --- \\
+    \orcb{} $-$ Dirty & $7.71\,[2.81,13.87]$ & $10.04\,[1.62,16.45]$ & $6.27\,[1.25,13.15]$ & $13.37\,[1.78,27.42]$ & $4.11\,[0.75,10.36]$ & $3.45\,[0.86,6.01]$ \\
+    Comparator$^\dagger$ & B1-5th (48.07) & OK10 (40.34) & B1-5th (43.39) & OK20 (47.87) & B1-3NN (61.46) & B1-5th (53.24) \\
+    \mthreea{} $-$ Trad.$^\dagger$ & $0.82\,[-0.78,3.03]$ (14) & $2.13\,[-2.92,7.51]$ (11) & $\bm{2.89\,[0.47,6.60]}^\star$ (15) & $\bm{5.05\,[1.16,9.20]}^\star$ (12) & $-1.21\,[-4.25,2.00]$ (10) & $0.83\,[-0.36,2.56]$ (6) \\
+    \mthreebstd{} $-$ Trad.$^\dagger$ & $0.70\,[-1.73,3.10]$ (9) & $1.58\,[-2.59,7.26]$ (11) & $1.05\,[-0.52,2.73]$ (12) & $3.51\,[-2.28,9.03]$ (11) & $0.03\,[-2.21,2.45]$ (11) & $\bm{1.54\,[0.29,2.96]}^\star$ (11) \\
+    \mthreebiqr{} $-$ Trad.$^\dagger$ & $1.42\,[-1.01,3.69]$ (12) & $1.26\,[-3.04,7.08]$ (11) & $0.92\,[-0.61,2.54]$ (13) & $0.84\,[-8.04,8.33]$ (11) & $0.56\,[-1.36,2.74]$ (12) & $1.60\,[0.26,3.05]$ (12) \\
     \midrule
-    \meanpair{Dirty / Trad. / 3a} {std / IQR / OrCB} & \meanpair{38.9 / 40.6 / 41.3} {40.3 / 41.4 / 45.4} & \meanpair{24.9 / 24.0 / 25.3} {24.9 / 24.6 / 29.9} & \meanpair{35.7 / 36.2 / 38.0} {37.4 / 37.2 / 40.3} & \meanpair{26.6 / 28.6 / 31.4} {29.9 / 28.4 / 33.7} & \meanpair{49.0 / 50.5 / 51.4} {52.6 / 53.0 / 54.8} & \meanpair{33.0 / 33.9 / 34.7} {34.9 / 35.0 / 36.1}\\
+    \meanpair{Dirty / Trad. / 3a} {std / IQR / OrCB} & \meanpair{38.9 / 40.6 / 41.3} {40.3 / 41.4 / 45.4} & \meanpair{24.9 / 24.1 / 25.2} {24.9 / 24.6 / 29.9} & \meanpair{35.8 / 36.2 / 38.0} {37.4 / 37.2 / 40.3} & \meanpair{26.7 / 28.6 / 31.4} {29.9 / 28.4 / 33.7} & \meanpair{49.0 / 50.5 / 51.4} {52.6 / 53.0 / 54.7} & \meanpair{33.0 / 33.9 / 34.7} {34.9 / 35.0 / 36.1} \\
     \addlinespace[2pt]
-    ZD gains (pp) & $-4.03 / -4.18 / -2.81$ & $-2.30 / -2.10 / -2.54$ & $-0.37 / -1.04 / -1.13$ & $-1.77 / -0.51 / -0.51$ & $-3.56 / -3.18 / \text{---}$ & $-0.62 / 0.12 / \text{---}$ \\
+    ZD gains (pp) & $-4.05 / -4.20 / -2.82$ & $-2.28 / -2.02 / -2.52$ & $-0.69 / -1.04 / -1.12$ & $-1.84 / -0.51 / -0.51$ & $-3.56 / -3.18 / -2.03$ & $-0.62 / 0.12 / 0.15$ \\
     \bottomrule
   \end{tabular}
 }
 \end{table*}
 
+\subsection{Metrics and statistical inference}
+\label{sec:metrics}
+We report pointwise AP and volume under the precision--recall surface (VUS-PR)~\cite{paparrizos2022vus,liu2024tsbad} on a 0--100 scale without point adjustment. VUS-PR uses 250 thresholds and estimates the period from up to 20,000 points of the first evaluation channel. On 20 validation cases our implementation agrees with the upstream evaluator within $10^{-12}$. We average metrics over seeds within each file and weight files equally by default. Averaging files within each digest or source before weighting groups equally targets a typical distinct signal or collection, respectively.
+
+We resample whole sources as independent, exchangeable clusters, preserving pairs and recomputing the weighted mean (10,000 draws, seed 2027, 5,000 in Table~\ref{tab:db_anchors})~\cite{cameron2008bootstrap}. We report marginal 95\% confidence intervals using the bootstrap percentile method. We count nonpositive and nonnegative estimates separately. For $B$ draws and the smaller count $n$, the two-sided tail area is $\min(1,2(n+1)/(B+1))$. With few sources, this uncentered bootstrap tail area is not exactly calibrated under the null.
+
+We apply Holm correction~\cite{holm1979simple} at 5\% per family and metric. The primary family comprises 18 file-weighted AP gaps for Dirty at 20\% (three tracks, U/M, three placements). The 5\% and filter families are secondary. The exact sign-flip test compares absolute sums over all sign assignments to source totals. It assumes that these totals are independent and symmetric about zero under the null.
+
+% ============================================================================
+\section{Chronological history (Protocol A)}
+\label{sec:protoA}
+
+
+
 \subsection{Bank reconstruction and method selection}
-Table~\ref{tab:protoA_main} shows a consistent gap to OrCB. Rebuilding the bank adds 7.71 and 10.04 pp on R1 (U and M), 6.26 and 13.37 on R2, and 4.11 and 3.45 on R3. All six intervals exclude zero. Giving the 251 U and 123 M digests equal weight yields gaps of 3.48--9.98 pp. Omitting any one source leaves gains of at least 1.82 pp by file and 2.00 by digest.\looseness=-1
+Rebuilding the bank raises file-mean AP by 3.45--13.37 pp (Table~\ref{tab:protoA_main}). All six intervals exclude zero. The gains are 3.48--9.98 pp by digest (251 U, 123 M) and 3.07--7.07 by source. Dropping any source leaves at least 1.82 pp by file.
 
-The evidence for choosing a filter is weaker. We select the traditional comparator by AP and fix it for both metrics. Only 13 of 18 contrasts have paired scores from one export. Three pass Holm for AP, with gains of 2.93 pp for 3a on R2-U, 5.06 for 3a on R2-M and 1.54 for 3b-std on R3-M. Reselecting the best available baseline in each bootstrap draw (eight, eight and seven candidates, respectively) gives $[-0.53,6.08]$, $[-0.21,6.91]$ and $[-0.28,2.70]$. Only R2-U 3a passes for VUS-PR.
+All 14 methods share the fitted representation and initial candidate windows per file and seed, except that OrCB resamples clean windows. With the highest-AP traditional comparator fixed for both metrics, three of 18 AP gains remain significant after Holm correction. They are 2.89 and 5.05 pp for 3a on R2-U and R2-M and 1.54 for 3b-std on R3-M. For VUS-PR, only the 3a gain on R2-U remains significant.
 
-Weighting digests equally retains two AP contrasts with the original opponents and none after selecting by digest AP. For R3-M 3b-std versus Event-5th under the latter rule, $p_H$ changes from 0.0504 to 0.0464 at one million draws. Such borderline results give little guidance for method selection.
+Reselecting among all eight candidates in each bootstrap draw gives AP intervals of $[-0.53,6.05]$, $[0.01,6.90]$ and $[-0.28,2.70]$, respectively. With equal source weights all three include zero. The data give little guidance for choosing one filter across sources.
 
-\textbf{Scoring batches.} On one R2-U file Dirty and 3b-std both score 50.83 with GEMM and 82.08 in the chord run. Mixing runs yields a spurious 31.25 pp gain. Pairing within the chord run changes mean gains from 2.16 to 2.05 pp on U and 9.10 to 9.08 on M. Both intervals span zero. R2 descriptive means use chord for 3b and GEMM otherwise. On R1-M, pairing 3a with OK10 in one three-seed export changes the VUS-PR margin from 2.91 to 2.44 pp.
+\textbf{Why pair scores within runs?} On UCR 499, Dirty and 3b-std tie at 50.83 AP in one earlier run and 82.08 in another. Mixing them creates a spurious 31.25 pp gain. Both score 82.08 here.
 
-\textbf{Encoder versus bank.} On a clean bank, contaminated versus clean R1 training (seed 2027) changes AP by $+0.51$ pp $[-0.02,1.37]$ on U and $+0.33$ $[-0.33,0.72]$ on M, compared with bank gaps of 7.62 and 9.75 pp.
+\textbf{Encoder versus bank.} In a separate R1 run (seed 2027), switching from clean to contaminated training changes clean-bank AP by $+0.51$ pp $[-0.02,1.37]$ on U and $+0.33$ $[-0.33,0.72]$ on M. Bank gaps are 7.62 and 9.75 pp.
 
 \subsection{Coverage and comparison methods}
 \label{sec:finding3}\label{sec:protoA_diag}
-Skipping as many neighbors as there are dirty references raises AP on R1-U (46.73 to 50.53) but lowers it on R3-U (59.86 to 57.62). The count does not identify dirty neighbors. Filters may also suppress rare normal patterns. On R1-U ZD, 3a costs 4.03 pp.
+Skipping as many neighbors as there are dirty references raises AP on R1-U (46.73 to 50.55) but lowers it on R3-U (59.86 to 57.62). The count cannot identify dirty neighbors. On R1-U ZD, 3a costs 4.05 pp.
 
-For histories of at least 1,628 points, R2 3a leads Event-5th by 3.08 pp on U (227 files) and Order-$k$ 20\% by 5.25 pp on M (132 files). LOF relaxes overlap exclusion on eight U and one M history shorter than 306 points. Their exclusion preserves all six opponents, signs and Holm decisions for the 26 paired contrasts.
+On histories of at least 1,628 points, R2 3a leads Event-5th by 3.03 pp on U and OK20 by 5.24 on M. Excluding the nine histories shorter than 306 points where LOF relaxes overlap exclusion preserves all six comparators, signs and Holm decisions for both metrics.
 
 \begin{table}[t]
 \caption{Protocol A. Full cohorts show AP / VUS-PR. (a) U RD shows both metrics. M shows AP on RD and on the 45 histories with dirty windows in at least five of eight blocks (High). (b) RD shows AP. Bold marks the best non-oracle AP. Circles mark full-cohort metrics where the 95\% interval for 3b-std minus that baseline lies above zero.}
@@ -354,7 +371,7 @@ For histories of at least 1,628 points, R2 3a leads Event-5th by 3.08 pp on U (2
 }
 \end{table}
 
-\textbf{Events at the split.} Dropping $W$ points on each side (261 U, 133 M) shifts 3b-std AP by $+0.68/ +0.56$ pp on R1 (seed 2027), $-0.26/-0.93$ on R2 and $+0.30/+0.28$ on R3. Longer events can span the gap.
+\textbf{Events at the split.} We omit files with an event spanning the cut (13 U, 15 M). On the remaining 252 U and 123 M files, OrCB gains 3.46--11.62 pp. Restricting further to RD histories with equal bank sizes (114 U, 87 M) yields 4.90--16.50 pp. All intervals exclude zero. This restriction changes the cohort and still allows temporal coverage to differ.
 
 \textbf{Database baselines.} On a grid based on file length, Static-MP searches history~\cite{yeh2016matrixprofile}. Sampled Left-MP also admits past evaluation windows~\cite{lu2022damp}. Static-MP leads by 0.58 pp on U $[0.02,1.31]$ (Table~\ref{tab:db_anchors}a).
 
@@ -364,15 +381,17 @@ Panel (b) matches features and budgets for clustering~\cite{yairi2001kmeans,schm
 \section{Controlled contamination (Protocol B)}
 \label{sec:protoB}
 
-\textbf{How much of the bank changes?} At 2\% nominal contamination, the median exposures for M1/M2/M3 are 2.00/1.99/2.06\% of points, 4.17/10.48/34.21\% of windows and 4.15/10.45/34.28\% of references. Each rate and placement pools 2,064 protocol--file--seed records, counting shared targets in both protocols. For M3 the interquartile range is 14.50--80.33\% of references. The U/M medians are 29.00/15.92\% under ES and 52.73/43.07\% under CS. M3 affects every reference in 317 of 321 records with short histories ($H<10W$) and 12 of 1,743 with longer histories. At 20\% the counts rise to 321 and 96. Neither M1 nor M2 saturates a bank.
+\textbf{Realized exposure.} ES and CS expose the same reference positions within each pair. Across 639 histories (213 files, three seeds), median bank exposure for M1--M3 is 7.03, 12.30 and 34.67\% at 5\% nominal contamination and 22.31, 25.15 and 49.17\% at 20\%. Comparing placements thus also changes exposure. Even at 2\%, M3 fills 317/321 short banks ($H<10W$) and 12/1,743 longer ones in the full sweeps.
 
-\textbf{Earlier versus foreign events.} At 20\%, Dirty AP favors CS by 3.70--10.06 pp across all 18 matched cells. ES populates 3.02--20.90 pp more top-three positions with injected references on anomalous queries. Seventeen AP intervals exclude zero. Holm retains 14 AP and 16 VUS-PR gaps in separate families of 18.
+\textbf{Earlier versus peer events.} At 20\%, all 18 mean Dirty AP gaps favor CS by 3.70--10.06 pp with equal file weights and 4.37--10.40 pp with equal source weights (Table~\ref{tab:antileakage}a). After omitting any one source, the smallest file-weighted gap is 2.46 pp. The gap is positive for 9--14 of 15 U sources and 8--10 of 10 M sources. Seventeen marginal intervals exclude zero. After Holm correction, 14 gaps are significant with bootstrap tail tests and four with sign flips. SVDB, SMD and GHL supply 54 of 84 M files. For R3-M M3, the mean gap is 3.70 pp but the median is 0.03 (53 positive).
 
-Three sources (SVDB, SMD and GHL) supply 54 of 84 M targets. AP gaps stay positive with equal source weights (4.29--10.47 pp) and after dropping any one source (2.46--12.42 pp). File effects also vary. On R3-M M3 the mean is 3.70 pp but the median is 0.03 pp (53/84 positive). Under independent source sums symmetric about zero under the null, only four AP gaps pass Holm when we enumerate all sign flips and compare absolute totals. The 18 tests share sources.
+\textbf{Lower contamination.} At 5\% the gaps fall to 0.44--7.36 pp. Twelve intervals exclude zero. After Holm correction, ten gaps are significant with bootstrap tail tests and none with sign flips. Two M3 gaps turn slightly negative when one source is dropped (R2-U without WSD, R3-M without MITDB). Raising the rate from 5 to 20\% widens every mean gap by 0.36--6.01 pp (14 intervals above zero).
 
-At 20\% on the shared targets M3 saturates 116 of 639 file--seed pairs. Dropping any target saturated in any M3 seed leaves 101 U from 12 sources and 71 M from ten. All 18 gaps stay positive (4.30--12.73 pp) with intervals above zero. The 41 excluded targets differ from the 43 targets where an auxiliary R3 oracle reverts to Dirty (fewer than five clean starts). This diagnostic enters no paired contrast.
+M3 saturates 89/639 banks at 5\% and 116/639 at 20\%. At 5\%, all six mean M3 gaps favor CS below 50\% seed-averaged exposure (80 U, 53 M). For the 22 U files saturated in all three seeds (five sources), the gaps are $-0.41$, $-0.76$ and $+6.15$ pp for R1--R3. The first two intervals include zero. These strata differ in history length and source mix. Excluding files saturated in any M3 seed at 20\% leaves 101 U (12 sources) and 71 M (ten). All 18 gaps at 20\% remain positive (4.30--12.63 pp).
 
-The gap combines event selection, mapping and clipping. Excluding targets with CS clipping leaves gaps of 3.92--11.19 pp but only four M sources. All six M1 gaps stay positive when both pools require reflection (67 U, 31 M). Requiring no reflection in either protocol across all seeds leaves just eight M1 targets. The 38 M2 and 80 M3 survivors retain positive mean gaps on every track. These subsets change the target population.
+\textbf{Shared events.} Excluding peer events that overlap any of the 213 test suffixes changes the donor event in 5,721 of 13,419 CS slots at 20\%. All gaps stay positive (4.04--10.51 pp).
+
+\textbf{Archive audit.} The original draws and R1 weights are unavailable. At 20\%, the mean AP gaps differ from the archived gaps by at most 0.15 pp. Excluding all peers with duplicated digests where possible changes ten U pools and recovers archived R2 and R3 Dirty and 3b-std scores within $10^{-8}$ pp. After refitting R1, one 3b-std score differs by 27.85 pp. Reloading the new fit reproduces all 159 new AP values for that file and seed.
 
 \begin{figure*}[t]
   \centering
@@ -391,7 +410,7 @@ The gap combines event selection, mapping and clipping. Excluding targets with C
 \end{figure*}
 
 \begin{table*}[t]
-\caption{Protocol B. Arrows link means at 0 and 20\% (three seeds, R1 CleanEnc, R2 chord, R3 refitted HB and uncapped direct distances). Bank loss is Dirty minus OrCB at 20\% (AP / VUS-PR). On R3 both use the contaminated scaler. Gains are relative to Dirty (pp). Bold highlights the largest AP gain among the three filters and the best traditional method, except for the near tie on ES R1-U M3. For filter $\Delta_{20}$ AP, $^\circ$ marks a marginal interval excluding zero and $^\star$ also indicates significance after Holm correction over 54 tests per panel. Trad. excludes Event-3NN. R1 and R3 IQR use endpoint reruns. $^\dagger$ The clean advantage reverses.}
+\caption{Full Protocol B sweeps. Arrows link means at 0 and 20\% (three seeds, R1 CleanEnc, R2 chord, R3 refitted HB and uncapped direct distances). Bank loss is Dirty minus OrCB at 20\% (AP / VUS-PR). On R3 both use the contaminated scaler. Gains are relative to Dirty (pp). Bold highlights the largest AP gain among the three filters and the best traditional method, except for the near tie on ES R1-U M3. For filter $\Delta_{20}$ AP, $^\circ$ marks a marginal interval excluding zero and $^\star$ also indicates significance after Holm correction over 54 tests per panel. Trad. excludes Event-3NN. R1 and R3 IQR use endpoint reruns. $^\dagger$ The clean advantage reverses.}
   \label{tab:protoB_summary}
   \centering
   \scriptsize
@@ -456,12 +475,12 @@ The gap combines event selection, mapping and clipping. Excluding targets with C
 }
 \end{table*}
 
-\textbf{Which targets count?} On CS-M, excluding repeated targets changes clean AP by 5.69--8.04 pp. In Table~\ref{tab:antileakage}(b) the R1 M2 training effect on a restored bank is $-7.53$ pp by file, $-2.50$ by digest and $-0.86$ on singletons. Reweighting alone reverses 3a's M1 gain on R2.
+\textbf{Target weighting.} In full CS-M, excluding repeated files shifts clean AP by 5.69--8.04 pp. Weighting digests equally instead of files reverses 3a's M1 gain on R2 (Table~\ref{tab:antileakage}b).
 
 \subsection{Does filtering repay its clean-history cost?}
-\textbf{A common clean baseline.} On the matched R1-M targets under M1, 3a starts at $-2.17$ pp relative to Dirty. Under CS it recovers 0.70 pp but ends at $-1.47$ pp, versus $+4.52$ pp under ES. Across all 18 CS cells, 3a recovers in 14 and trails Dirty in 16, with both outcomes in 12. It trails in four ES cells. The number of cases in which 3a trails Dirty remains unchanged for $H\ge10W$.
+\textbf{A common clean baseline.} On matched R1-M files, 3a starts 2.16 pp behind Dirty. At 20\% M1 it recovers 0.68 pp under CS but still trails by 1.48 pp. Under ES it leads by 4.52 pp. Across 18 CS cells, 3a recovers in 14, trails Dirty in 16 and does both in 12. It trails in four ES cells. Both deficit counts hold for $H\ge10W$.
 
-For method $h$ let $D_h$ denote CS minus ES AP at 20\%. Figure~\ref{fig:paired}(b) plots $D_{\rm Dirty}$. The shared baseline gives $D_{\rm Dirty}-D_h=G_{20}^{\rm ES}-G_{20}^{\rm CS}$. Greater recovery under ES and gap reduction are the same contrast. Table~\ref{tab:antileakage}(a) reports paired reductions. The following column medians over six cells per placement (pp) need not preserve this identity.
+Let $D_h$ be CS minus ES AP at 20\%. The common baseline implies $D_{\rm Dirty}-D_h=G_{20}^{\rm ES}-G_{20}^{\rm CS}$. The gap reduction thus equals the difference in recovery between ES and CS. Column medians over six cells per placement (pp) need not preserve this identity.
 
 \par\addvspace{\smallskipamount}
 \noindent\begin{minipage}{\linewidth}\centering
@@ -471,33 +490,33 @@ For method $h$ let $D_h$ denote CS minus ES AP at 20\%. Figure~\ref{fig:paired}(
 \toprule
 $h$ & & $\Delta_0$ & $\Delta_{20}$ (ES / CS) & $G_{20}$ (ES / CS) & $D_{\rm Dirty}\to D_h$\\
 \midrule
-3a & M1 & $-2.12$ & $3.58/-1.14$ & $6.35/0.80$ & $7.21\to1.78$\\
-   & M2 & $-2.12$ & $4.14/-0.60$ & $6.28/1.52$ & $6.71\to2.20$\\
-   & M3 & $-2.12$ & $-0.53/-0.55$ & $1.59/1.63$ & $5.02\to4.97$\\
+3a & M1 & $-2.11$ & $3.57/-1.20$ & $6.34/0.79$ & $7.21\to1.80$\\
+ & M2 & $-2.11$ & $4.14/-0.56$ & $6.28/1.55$ & $6.64\to2.20$\\
+ & M3 & $-2.11$ & $-0.53/-0.56$ & $1.58/1.66$ & $5.01\to5.00$\\
 \midrule
-3b-std & M1 & $-0.69$ & $4.65/0.17$ & $5.08/0.63$ & $7.21\to2.05$\\
-       & M2 & $-0.69$ & $5.01/0.71$ & $6.35/1.22$ & $6.71\to3.25$\\
-       & M3 & $-0.69$ & $0.74/0.02$ & $1.33/0.74$ & $5.02\to4.35$\\
+3b-std & M1 & $-0.64$ & $4.66/0.15$ & $5.04/0.61$ & $7.21\to2.05$\\
+ & M2 & $-0.64$ & $5.01/0.71$ & $6.35/1.17$ & $6.64\to3.24$\\
+ & M3 & $-0.64$ & $0.74/0.01$ & $1.28/0.67$ & $5.01\to4.34$\\
 \bottomrule
 \end{tabular}}
 \end{minipage}\par\addvspace{\smallskipamount}
 
-With 3b-std all 18 file-mean gaps narrow but remain positive (1.32--5.91 pp). Reductions range from 2.69 to 7.15 pp for M1, 2.69 to 7.05 for M2 and 0.43 to 1.00 for M3. All 12 M1/M2 marginal intervals exclude zero, versus two of six for M3 (both R3). All 12 localized reductions stay positive after dropping any source (minimum 1.93 pp). For M3, three reductions reverse under equal source weights or after dropping SVDB (R1-U, R1-M, R2-M). Filtering beats Dirty in 18 ES and 14 CS cells. With 3a the gap narrows in 15 cells, including two where both scores fall.
+With 3b-std all 18 mean gaps narrow but stay positive (1.32--5.96 pp). M1 and M2 reductions span 2.69--7.20 pp. All 12 intervals exclude zero. Across single-source omissions, the smallest reductions are 1.94 pp by file and 1.92 by source. M3 reductions span 0.43--0.98 pp. Only the two R3 intervals exclude zero. Three reductions reverse under equal source weights (R1-U, R1-M, R2-M). By file, 3b-std beats Dirty in 18 ES and 14 CS cells. With 3a, 15 gaps narrow, including two where AP falls under both protocols. On CS, 3a beats Dirty in 2/18 cells by file and 12/18 by source.
 
-\textbf{Does replay change the preferred filter?} Reusing test events costs Dirty 2.19--11.00 pp versus ES. In 11 of 18 cells the 3a minus 3b-std mean reverses (naive $+0.32$ to $+5.54$ pp, ES $-3.78$ to $-0.12$). Five have an absolute margin below 0.5 pp on one side or both. Of these 11 changes in margin, nine have 95\% intervals excluding zero and three pass Holm correction across all 18 tests. In each reversal, at least one margin interval includes zero.
+\textbf{Does selection matter at equal size?} We sample uniformly without replacement, matching 3b-std's retained count in each of eight blocks or only its total (five draws per file and seed). At 20\% under ES, 3b-std beats block-matched pruning by 0.44--6.60 pp. Seven intervals exclude zero, all for M1 or M2. Three gains remain significant after Holm correction over 18 contrasts. All 12 localized gains remain positive with equal source weights. Omitting OPPORTUNITY changes the source-weighted R3-U gains from 2.55 and 2.54 pp to $-0.46$ and $-0.32$ for M1 and M2. Under CS all 18 intervals include zero ($-0.50$ to $+1.33$ pp in mean AP). On clean histories 3b-std trails both controls in all six cells.
 
-\textbf{Full sweeps.} Figures~\ref{fig:protoB_eventsplit} and~\ref{fig:protoB_crossseries} use different cohorts. At 20\% on the full ES cohort, 3b-std beats Dirty in 18 cells. Eleven AP intervals exclude zero. The same five pass Holm over 18 or 54 tests by file or digest (140 U, 98 M). Of 72 curves for 3a and 3b-std across both sweeps, 49 reach nonnegative gain. Eight turn negative again. The first crossing between grid points cannot set a deployment threshold.\looseness=-1
+\textbf{Does replay change the preferred filter?} Reusing test events costs Dirty 2.19--11.01 pp versus ES. The mean margin of 3a over 3b-std reverses in 11 cells (naive $+0.32$ to $+5.54$ pp, ES $-3.80$ to $-0.12$). Five have a margin below 0.5 pp in magnitude on at least one side. Ten of the 11 changes have intervals excluding zero. Three remain significant after Holm correction across 18 tests. In every reversal, at least one margin interval includes zero.
 
-\textbf{Two scale estimates.} On the full ES cohort, 3b-std leads 3b-IQR in 17 of 18 within-run comparisons. The two 0.46 pp gains on R1-U M3 come from separate runs. In the rerun, 3b-std gains 0.44 pp and 3b-IQR 0.46 pp ($-0.02$ $[-0.77,0.74]$). IQR leads in ten CS cells, eight because of a lower clean cost despite less recovery.
+\textbf{Full sweeps.} At 20\% ES, 3b-std beats Dirty in all 18 cells. Eleven intervals exclude zero. With equal file or digest weights (140 U, 98 M), the same five gains remain significant after Holm correction over 18 or 54 tests. Across both sweeps, 49/72 gain curves for 3a and 3b-std reach zero or higher and eight turn negative again. First crossings cannot set deployment thresholds.
 
-\textbf{Event reuse.} In M3, 16 slots draw a median of two distinct events under ES and 14 under CS. One event supplies all slots in 288 of 639 ES histories and none under CS. This cross-slot reuse is distinct from reflection within a slot. Among 96 targets with one eligible ES event, 3b-std widens the mean gap in five of six cells. All 37 SVDB targets have multiple candidates. The groups therefore confound event availability with source.
+\textbf{Two scale estimates.} On full ES, 3b-std leads 3b-IQR in 17 of 18 within-run comparisons. The two 0.46 pp gains on R1-U M3 come from separate runs. Scoring both together gives gains of 0.44 and 0.46 pp, respectively (difference $-0.02$ $[-0.77,0.74]$).
 
-\textbf{Matching event reuse.} We replay M3 on CPU with fixed clean HB and direct R3 distances. For each source we take its cheapest eligible target and up to two more within budget (33 U and 18 M, favoring short inputs). For each seed we assign distinct peer events to distinct ES events to minimize absolute log duration ratios, copying the ES reuse pattern across slots. Matching changes event identity and duration as well as reuse.
+\textbf{Event reuse.} The 16 M3 slots draw a median of two distinct events under ES and 14 under CS. A single event fills all slots in 288/639 ES histories and none under CS. On 96 targets with one eligible ES event, 3b-std widens five of six mean gaps. All 37 SVDB targets have multiple candidates, confounding availability with source.
 
-From ordinary to matched CS, the Dirty gap goes from 3.78 to 3.57 pp $[0.51,6.85]$ on U and from 2.48 to 2.37 $[0.22,6.49]$ on M. The corresponding changes in 3b-std gap reduction are $+0.09$ pp $[-0.23,0.40]$ and $+0.05$ $[-0.04,0.16]$. Both intervals allow changes in either direction.
+On 33 U and 18 M files selected for low CPU cost, we match CS to ES event reuse by log duration (fixed clean HB, direct R3 distances). M3 gaps change from 3.78 to 3.57 pp on U and 2.48 to 2.37 on M. Changes in 3b-std gap reduction are $+0.09$ pp $[-0.23,0.40]$ and $+0.05$ pp $[-0.04,0.16]$.
  
 \subsection{What changes for an anomalous query?}
-We rescore the matched suffixes in Table~\ref{tab:antileakage}(a) at 20\% with direct raw-window distances, fixed clean HB and CS donor clipping.
+Panel~1 scores the same 213 suffixes at 20\% with one CS representative per digest, fixed clean HB, donor clipping and uncapped direct distances.
 
 For mean three-neighbor distances $a_c$ and $a_d$ to clean and dirty banks, define
 \[
@@ -526,9 +545,13 @@ M M3 & $7.41$ & $-2.56$ & $2.49$ & $-0.69$ & $4.92\,[2.53,9.70]$ & $6.79$ & $2.2
 \end{tabular}}
 \end{minipage}\end{center}
 
-Under ES, $A$ is positive in all six cells. Only U M3 has an ES $A$ interval spanning zero. All ES minus CS intervals for $A$ and $D$ are positive, while those for $N$ cover zero. On U M3 under CS, $D=7.43$ even though both groups of queries score higher on average ($A=-0.92$, $N=-8.36$).
+Under ES, all six $A$ means are positive. ES minus CS intervals exceed zero for $A$ and $D$ but cover zero for $N$. Within 80 U and 77 M files, ES minus CS differences in $c$ are 3.40--9.30 points larger for fully than partly anomalous windows (six intervals above zero).
 
-All six AP gaps favor CS. For M they range from 2.23 to 2.92 pp, versus 3.70--5.04 in Table~\ref{tab:antileakage}(a). For multivariate series, only the M2 confidence interval excludes zero. As scaling, clipping and distance computation differ, this comparison cannot isolate the scaler effect. Normalized score drops alone do not determine point rankings.
+Only M2 has a multivariate AP gap interval above zero. With the same 84 M files, GEMM and a $\pm10^6$ cap, refitting HB widens the M1--M3 gaps by 2.27, 1.21 and 1.46 pp ($[-0.09,7.75]$, $[-0.47,5.63]$, $[-0.13,6.30]$). Switching kernels or removing the cap shifts each mean gap by less than 0.003 pp. CS donor clipping stays fixed.
+
+\textbf{How much does the waveform matter?} For M1 at 20\%, we use all 213 files and one event per arm. We fix HB at its clean-history values and cap scaled features before GEMM. For each ES event, we select the closest peer event in log duration. We match the relative crop position or reflection phase and use the same gain and taper. Both arms clip deviations at 50 donor HB units. Durations agree within a factor of two on every seed for 201 files. The U and M gaps change from 8.70 and 2.77 pp to 8.50 and 2.33. The confidence interval for each change includes zero.
+
+Before applying the common gain and taper, we divide each clipped snippet by its root mean square across time and channels. The gaps shrink to 0.43 and 0.38 pp. Paired decreases are 8.07 $[1.82,19.32]$ and 1.95 $[0.04,4.07]$. For a similarity diagnostic, we average each anomalous query's maximum cosine similarity to fully injected references (up to 256 evenly spaced windows per set). The ES cosine advantage barely changes (0.176 to 0.173 on U, 0.182 to 0.181 on M). After normalization, the residual U gap is 0.74 pp on 91 files with higher ES similarity and $-0.31$ on the other 38. These groups differ in composition. Normalization also reduces ES losses from 10.84 to 1.54 pp on U and 2.77 to 0.81 on M. This change in fault severity precludes attributing the gap to donor identity alone.
 
 \subsection{Moving the same snippets across time}
 We move 16 fixed, ordered snippets ($\approx10\%$ of history) across 2, 4, 6 or 8 adjacent blocks of a circular eight-block grid with random origin. We take the first file per ES digest with $H\ge12{,}000$ (29 U from six sources, 42 M from nine). Gaps of at least $W-1$ points keep window counts fixed. Bank exposure varies by at most 0.40 pp. Background and tapering can change.
@@ -558,7 +581,7 @@ Support rises in all four tracks. On R1-U it rises from 0.67 to 1.77 blocks as t
 
 \subsection{Training on the contaminated history}
 \begin{table}[t]
-\caption{PaAno AP at 20\% (three seeds). Letters indicate clean (C) or contaminated (D) training and bank, in that order. $\Delta\mathrm{Enc}=\mathrm{DC}-\mathrm{CC}$ gives the training effect on a clean bank (SD across seeds). $\Delta\mathrm{B}_{\mathrm D}=\mathrm{DD}-\mathrm{DC}$ gives the bank effect after contaminated training. The last column uses DD.}
+\caption{R1 AP at 20\% (three seeds). Letters indicate clean (C) or contaminated (D) training and bank, in that order. $\Delta\mathrm{Enc}=\mathrm{DC}-\mathrm{CC}$ gives the training effect on a clean bank (SD across seeds). $\Delta\mathrm{B}_{\mathrm D}=\mathrm{DD}-\mathrm{DC}$ gives the bank effect after contaminated training. The last column uses DD.}
   \label{tab:encoder_immunity}
   \centering
   \scriptsize
@@ -592,13 +615,13 @@ Support rises in all four tracks. On R1-U it rises from 0.67 to 1.77 blocks as t
 }
 \end{table}
 
-What if PaAno trains on the history it indexes? We return to the full ES and CS cohorts and vary the training data and bank contents separately (Table~\ref{tab:encoder_immunity}).
+Table~\ref{tab:encoder_immunity} varies R1 training data and bank contents separately on the full ES and CS cohorts.
 
 On ES U, the clean-bank training effect ranges from $+0.51$ to $+0.66$ pp across placements. On ES M it is $-2.23$, $-6.66$ and $-5.21$ pp for M1--M3. Weighting the 98 unique M digests equally reduces these losses to 0.66, 2.19 and 1.42 pp. Exathlon~\cite{jacob2021exathlon} accounts for 25 files but only ten digests. Its M2 shift is $-29.85$ pp by file and $-20.86$ by digest, compared with $-0.07$ by file elsewhere.
 
-The bank changes how much encoder degradation is visible. On multivariate ES targets under M2, the training effect on a dirty bank (DD minus CD) is only $-0.62$ pp by file. Subtracting the clean-bank shift yields an interaction of $+6.04$ pp. The relative ordering of filters can change too. With a clean encoder on these targets, 3a has 36.82 AP and 3b-std 33.98. With contaminated training their scores are 32.86 and 33.21.
+For multivariate ES under M2 the training effect on a dirty bank is $-0.62$ pp by file (DD minus CD), an interaction of $+6.04$ pp relative to the clean bank. With a clean encoder, 3a leads 3b-std (36.82 vs.\ 33.98 AP). With contaminated training it trails (32.86 vs.\ 33.21).
 
-\textbf{Same-model comparison.} We repeat training for all $267\times3\times3=2{,}403$ combinations of ES file, placement and seed at 20\%, scoring 14 methods with each fitted encoder. The four methods shared with the previous run differ by at most 0.031 pp in cohort means but by up to 15.43 pp in a single run. Within this rerun, Panel~3 compares AP with the best of eight traditional baselines per cell.
+\textbf{Same-model comparison.} At 20\% contamination, we retrain the encoder for all $267\times3\times3=2{,}403$ combinations of ES file, placement and seed, scoring 14 methods per fit. For four shared methods AP differs from the earlier run by up to 0.031 pp in cohort means and 15.43 pp individually. Panel~3 uses the best of eight traditional baselines per cell in this rerun.
 
 \begin{center}\begin{minipage}{\linewidth}\centering
 \small\textbf{Panel 3. Gains after retraining on dirty history (pp).}\par
@@ -617,15 +640,15 @@ M M3 & Order-$k$ 10\% & $+1.25$ & $-1.14$ & $[-4.79,3.02]$\\
 \end{tabular}
 \end{minipage}\end{center}
 
-By file, adding Event-3NN changes only the U M1 opponent, cutting the margin from 5.67 to 4.27 pp. Intervals hold the opponent fixed. Only U M1 and M2 stay above zero after reselecting within each draw by either file or digest.
+With equal file weights, adding Event-3NN changes the best comparator only for U M1, cutting the margin from 5.67 to 4.27 pp. The reported intervals hold the comparator fixed. When we reselect it in each draw, only the U M1 and M2 intervals remain above zero under both file and digest weighting.
 
 \subsection{Scaling, stride and contamination severity}
 \label{sec:protoB_stride}
 \textbf{Scaling and bank composition interact.} On ES M, changing from clean to contaminated HB shifts R3 bank loss by $-2.97$, $-3.37$ and $-3.51$ pp by file and $-1.01$, $-0.76$ and $-1.06$ by digest. For M2 the digest loss grows from 4.50 to 5.26 pp. We use uncapped direct distances throughout. CS interactions stay below 0.06 pp in magnitude.
 
-\textbf{Query stride.} We subsample the same dense Chronos-2 embeddings on all 265 Protocol A U files. At stride 1, 3a reaches 50.57 AP versus 46.75, 46.70 and 46.16 for Event-5th, Event-3NN and SelfTrim ($[1.34,7.54]$, $[0.19,9.33]$, $[0.31,9.98]$ for differences). At stride 16 scores are 46.28, 43.35, 43.09 and 42.00. The M check covers only 15 files from nine sources.
+\textbf{Query stride.} In a separate run on all 265 U files in A, we subsample dense Chronos-2 embeddings. At stride 1, 3a reaches 50.57 AP versus 46.75, 46.70 and 46.16 for Event-5th, Event-3NN and SelfTrim ($[1.34,7.54]$, $[0.19,9.33]$, $[0.31,9.98]$ for differences). At stride 16 scores are 46.28, 43.35, 43.09 and 42.00. The M check covers only 15 files from nine sources.
 
-For ES at 20\%, take the shortest file per source and require $(T-\mathrm{tr}+2\min(\mathrm{tr},2048))C\le500{,}000$ (20 U, seven M). On U M2 the 3a and 3b-std gains reverse order from 2.44 and 2.68 pp at stride 16 to 5.35 and 2.11 at stride 1.
+For ES at 20\%, we take the shortest file per source and require $(T-\mathrm{tr}+2\min(\mathrm{tr},2048))C\le500{,}000$ (20 U, seven M). On U M2 the 3a and 3b-std gains reverse order from 2.44 and 2.68 pp at stride 16 to 5.35 and 2.11 at stride 1.
 
 \begin{figure*}[t]
   \centering
@@ -636,7 +659,7 @@ For ES at 20\%, take the shortest file per source and require $(T-\mathrm{tr}+2\
 \end{figure*}
 
 \begin{table*}[t]
-\caption{Operator cost for a batch of 10,000 queries over a 2,048-vector PaAno bank from MITDB 171 ($D=64$, 10.21\% injected windows). A single RTX 4090 and one pinned CPU core execute 20 shuffled rounds. Entries give median (IQR) in ms. The timing subset omits Event-3NN. GEMM uses norm expansion. Direct computes distances without matrix multiplication. Timings include synchronization and score transfer. The ANN column indicates compatibility with a single top-three search after preprocessing. Blockwise search for 3a is untested. AP uses separate Protocol A cohorts.}
+\caption{Operator cost for a batch of 10,000 queries over a 2,048-vector R1 bank from MITDB 171 ($D=64$, 10.21\% injected windows). A single RTX 4090 and one pinned CPU core execute 20 shuffled rounds. Entries give median (IQR) in ms. The timing subset omits Event-3NN. GEMM uses norm expansion. Direct computes distances without matrix multiplication. Timings include synchronization and score transfer. The ANN column indicates compatibility with a single top-three search after preprocessing. Blockwise search for 3a is untested. AP comes from Table~\ref{tab:protoA_main}.}
   \label{tab:overhead}
   \centering
   \scriptsize
@@ -647,16 +670,16 @@ For ES at 20\%, take the shortest file per source and require $(T-\mathrm{tr}+2\
     \textbf{Method} & \textbf{GEMM build} & \textbf{GEMM query} & \textbf{Direct build} & \textbf{Direct query} & $\bm{R_{\mathrm{eff}}}$ & \textbf{KiB} & \textbf{ANN} & \textbf{AP (R1-U/R3-M)} \\
     \midrule
     \dirtynn{}              & 0.03 (0.01) & 1.58 (0.14) & 0.04 (0.01) & 21.58 (0.24) & 2,048 & 512.0 & Yes & 46.73 / 52.40 \\
-    Order-$k$ 10\% & 0.04 (0.01) & 2.10 (0.24) & 0.04 (0.00) & 22.14 (0.16) & 2,048 & 512.0 & No  & 45.14 / 49.33 \\
+    Order-$k$ 10\% & 0.04 (0.01) & 2.10 (0.24) & 0.04 (0.00) & 22.14 (0.16) & 2,048 & 512.0 & No  & 45.13 / 49.33 \\
     Order-$k$ 20\% & 0.04 (0.01) & 2.07 (0.15) & 0.04 (0.01) & 22.17 (0.14) & 2,048 & 512.0 & No  & 42.80 / 49.07 \\
     B1 Event-5th   & 0.03 (0.01) & 6.08 (0.27) & 0.04 (0.01) & 25.34 (0.14) & 2,048 & 512.0 & No  & 48.07 / 53.24 \\
-    B1-SelfTrim    & 1.52 (0.20) & 1.53 (0.15) & 5.16 (0.10) & 19.71 (0.11) & 1,843 & 460.8 & Yes & 45.35 / 53.20 \\
-    SoftPatch-LOF$^\ddagger$  & 696.91 (1475.73) & 2.24 (0.31) & 83.90 (293.91) & 19.70 (0.20) & 1,843 & 460.8 & No$^\dagger$ & 45.30 / 52.44 \\
-    Weighted-$k$Means ($K{\le}20$)& 61.80 (1.39) & 1.59 (0.24) & 60.88 (2.72) & 0.82 (0.05) & \textbf{20} & \textbf{5.0} & N/A & 38.20 / 48.18 \\
-    B2 Rank-Med    & 0.04 (0.01) & 10.28 (0.98) & 0.04 (0.01) & 30.87 (0.67) & 2,048 & 512.0 & No  & 44.64 / 49.67 \\
+    B1-SelfTrim    & 1.52 (0.20) & 1.53 (0.15) & 5.16 (0.10) & 19.71 (0.11) & 1,843 & 460.8 & Yes & 46.81 / 53.20 \\
+    SoftPatch-LOF$^\ddagger$  & 696.91 (1475.73) & 2.24 (0.31) & 83.90 (293.91) & 19.70 (0.20) & 1,843 & 460.8 & No$^\dagger$ & 46.44 / 52.44 \\
+    Weighted-$k$Means ($K{\le}20$)& 61.80 (1.39) & 1.59 (0.24) & 60.88 (2.72) & 0.82 (0.05) & \textbf{20} & \textbf{5.0} & N/A & 38.32 / 48.18 \\
+    B2 Rank-Med    & 0.04 (0.01) & 10.28 (0.98) & 0.04 (0.01) & 30.87 (0.67) & 2,048 & 512.0 & No  & 45.74 / 49.67 \\
     \midrule
-    \mthreea{} & 0.04 (0.01) & 2.44 (0.16) & 0.04 (0.00) & 21.42 (0.17) & 2,048 & 512.0 & Blockwise & 48.88 / 54.07 \\
-    \mthreebstd{}     & 1.98 (0.29) & 1.71 (0.14) & 5.52 (0.17) & 20.32 (0.29) & 1,917 & 479.2 & Yes & 48.77 / 54.77 \\
+    \mthreea{} & 0.04 (0.01) & 2.44 (0.16) & 0.04 (0.00) & 21.42 (0.17) & 2,048 & 512.0 & Blockwise & 48.89 / 54.07 \\
+    \mthreebstd{}     & 1.98 (0.29) & 1.71 (0.14) & 5.52 (0.17) & 20.32 (0.29) & 1,917 & 479.2 & Yes & 48.76 / 54.77 \\
     \mthreebiqr{}   & 2.20 (0.25) & 1.67 (0.14) & 5.81 (0.20) & 20.39 (0.16) & 1,917 & 479.2 & Yes & 49.49 / 54.84 \\
     \bottomrule
     \multicolumn{9}{@{}l}{\scriptsize $^\dagger$ LOF weights affect neighbor selection. $^\ddagger$ The LOF build includes host transfer and CPU processing. KiB counts stored float32 vectors.}
@@ -671,14 +694,6 @@ On U M1, 3b-std retains 25.71\% of ordinary fault windows without spikes and 87.
 % ============================================================================
 \section{Retrieval cost and preprocessing}
 \label{sec:systems}
-
-\subsection{Building and searching a bank}
-\label{sec:systems_analysis}
-\textbf{Operator costs.} On a shared Xeon Platinum 8383C server (PyTorch 2.7.1, CUDA 12.6) we train PaAno on 50,000 MITDB points (file 171, seed 2027) and inject a 10\% M1 burst from a test event in that file for timing only. Table~\ref{tab:overhead} times operations on precomputed vectors after three seconds of warmup per kernel. For methods without preprocessing, build time measures dispatch.
-
-With GEMM, unweighted 3-NN takes 1.53--1.71 ms. Removing 131 vectors with 3b-std cuts direct search from 21.58 to 20.32 ms after a 5.52 ms build. Beyond the 512 KiB bank, a dense bank distance matrix takes 16 MiB and a $4{,}096\times2{,}048$ query tile 32 MiB, excluding the encoder, indexes and allocator overhead.
-
-\textbf{Why report dispersion?} LOF build times fluctuate by seconds in the interleaved run. In a separate CPU-only replay with distances already on the host, median LOF times for the two kernels are 74.39 and 74.55 ms (IQR 2.60 and 2.08 ms). Centroid fitting takes 58.04 ms (IQR 1.00). A further 20-round component test times distance, transfer and CPU processing separately. For GEMM, preallocating a pinned buffer reduces the transfer IQR from 9.73 to 0.02 ms without changing the keep mask. The largest total in that test is 181.20 ms. The outliers lasting several seconds in Table~\ref{tab:overhead} remain unexplained. Comparing its two LOF medians as a kernel speedup would be misleading.
 
 \begin{table*}[t]
 \caption{(a) CPU FAISS, 8 threads, $R=50{,}000$, 10,000 queries. Recall uses FlatL2 identifiers. Index memory is estimated. GPU cleaning reports peak allocation and mask agreement, with Jaccard similarity of the pruned sets in parentheses. (b) Synthetic inputs of 10,095 points yield 10,000 windows at stride 1 or 625 at stride 16. Timing uses the regular grid. Accuracy runs append the last valid window if needed. Estimated totals sum unrounded component medians, excluding training and index construction.}
@@ -703,8 +718,8 @@ With GEMM, unweighted 3-NN takes 1.53--1.71 ms. Removing 131 vectors with 3b-std
     \midrule
     R3 Raw $C{=}1$ (RTX~4090 / CPU-1T)   & 96 (10k)    & 1.26 / 1.31      & 0.98 / 77.72  & \textbf{2.24} / 79.04 \\
     R3 Raw $C{=}30$ (RTX~4090 / CPU-1T)  & 2,880 (10k) & 127.60 / 116.08  & 4.80 / 755.27 & 132.40 / 871.35 \\
-    R1 PaAno $C{=}1$ (RTX~4090 / CPU-1T) & 64 (10k)    & 26.97 / 7,840.1  & 0.97 / 61.66  & 27.94 / 7,901.7 \\
-    R1 PaAno $C{=}19$ (RTX~4090 / CPU-1T)& 64 (10k)    & 58.73 / 8,470.5  & 0.98 / 61.72  & 59.71 / 8,532.2 \\
+    R1 $C{=}1$ (RTX~4090 / CPU-1T) & 64 (10k)    & 26.97 / 7,840.1  & 0.97 / 61.66  & 27.94 / 7,901.7 \\
+    R1 $C{=}19$ (RTX~4090 / CPU-1T)& 64 (10k)    & 58.73 / 8,470.5  & 0.98 / 61.72  & 59.71 / 8,532.2 \\
     R2 Chronos-2 $C{=}1, s{=}16$ (GPU)   & 768 (625)   & 53.87            & 0.27          & 54.14 \\
     R2 Chronos-2 $C{=}1, s{=}1$ (GPU)    & 768 (10k)   & 595.59           & 1.91          & 597.50 \\
     R2 Chronos-2 $C{=}19, s{=}16$ (GPU)  & 14,592 (625)& 717.49           & 1.96          & 719.45 \\
@@ -714,7 +729,16 @@ With GEMM, unweighted 3-NN takes 1.53--1.71 ms. Removing 131 vectors with 3b-std
 }
 \end{table*}
 
-\textbf{Approximate indexing.} Pruned banks support standard indexes~\cite{johnson2021faiss,malkov2020hnsw}. Figure~\ref{fig:scalability} and Table~\ref{tab:faiss_e2e}(a) compare CPU FAISS FlatL2, IVFFlat (894 lists, 32 probes) and HNSWFlat ($M=32$, build and search breadth 64). The indexing tests use unmodified histories. On MITDB 171 we store PaAno and Chronos-2 vectors in float32 and query at stride 1. On SWaT 172~\cite{mathur2016swat} we use the first 30 channels with HB scaling and clipping at $\pm10^6$. At $D=2{,}880$, HNSW is fastest but recovers only 72.0\% of FlatL2 neighbors. Data and representation vary with dimension.
+\subsection{Building and searching a bank}
+\label{sec:systems_analysis}
+\textbf{Operator costs.} On a shared Xeon Platinum 8383C server (PyTorch 2.7.1, CUDA 12.6) we train the R1 encoder on 50,000 MITDB points (file 171, seed 2027) and inject a 10\% M1 burst from a test event in that file for timing only. Table~\ref{tab:overhead} times operations on precomputed vectors after three seconds of warmup per kernel. For methods without preprocessing, build time measures dispatch.
+
+With GEMM, unweighted 3-NN takes 1.53--1.71 ms. Removing 131 vectors with 3b-std cuts direct search from 21.58 to 20.32 ms after a 5.52 ms build. Beyond the 512 KiB bank, a dense bank distance matrix takes 16 MiB and a $4{,}096\times2{,}048$ query tile 32 MiB, excluding the encoder, indexes and allocator overhead.
+
+\textbf{Timing variability.} With distances on the host, CPU LOF takes 74.39 and 74.55 ms (IQR 2.60 and 2.08). In 20 component trials, a preallocated pinned buffer cuts GEMM transfer IQR from 9.73 to 0.02 ms with identical masks. No total exceeds 181.20 ms. The multisecond LOF outliers in Table~\ref{tab:overhead} remain unexplained, precluding a kernel speedup claim.
+
+
+\textbf{Approximate indexing.} Pruned banks support standard indexes~\cite{johnson2021faiss,malkov2020hnsw}. Figure~\ref{fig:scalability} and Table~\ref{tab:faiss_e2e}(a) compare CPU FAISS FlatL2, IVFFlat (894 lists, 32 probes) and HNSWFlat ($M=32$, build and search breadth 64). The indexing tests use unmodified histories. On MITDB 171 we store R1 and R2 vectors in float32 and query at stride 1. On SWaT 172~\cite{mathur2016swat} we use the first 30 channels with HB scaling and clipping at $\pm10^6$. At $D=2{,}880$, HNSW is fastest but recovers only 72.0\% of FlatL2 neighbors. Data and representation vary with dimension.
 
 \textbf{Does recall predict detection quality?} We reuse the unfiltered 50,000-vector banks. MITDB queries start at 350,000. The SWaT timing batch has no positives, so we take the first three disjoint two-class batches on a 10,095-point grid after the bank (starts 250,000, 290,380 and 310,570). Each contains 10,000 windows. We average three Euclidean distances per window, then average window scores at each point. Panel~4 compares each index with direct float32 GPU search, averaging over batches.
 
@@ -737,7 +761,7 @@ $D$ & Index & Recall@3 (\%) & $\Delta$AP & $\Delta$VUS-PR\\
 
 On SWaT, the HNSW AP difference ranges from $-3.40$ to $+4.45$ pp across the three batches. Even the two exhaustive paths, FlatL2 and direct distances, agree on only 87.98\% of neighbor identifiers there, while their mean AP differs by 0.08 pp. Using FlatL2 as reference on these labeled batches gives IVF 87.98\% and HNSW 71.85\% recall. On a separate grid of 64 SWaT queries, CPU FlatL2 matches 172/192 neighbor IDs from direct double precision at a low BLAS threshold and 192/192 at a high one. Numerical choices affect the reference itself.
 
-\textbf{Approximating bank cleaning.} Dense distances over 50,000 vectors take 9.31 GiB. Exact $2{,}048\times2{,}048$ tiles limit storage but retain quadratic work. Using 64 representatives per block speeds up 3b-std cleaning by factors of 16.2 and 22.5 at $D=64$ and 768. Most references survive both rules, yet removed sets have only 18.1\% and 36.5\% Jaccard overlap. On 248 long Protocol A files at $R=8{,}192$, AP changes by over five points in 60 of 496 R1/R3 runs, including 24 drops. We lack cleaning times at $D=2{,}880$.
+\textbf{Approximating bank cleaning.} Dense distances over 50,000 vectors take 9.31 GiB. Exact $2{,}048\times2{,}048$ tiles limit storage but retain quadratic work. Using 64 representatives per block speeds up 3b-std cleaning by factors of 16.2 and 22.5 at $D=64$ and 768. Most references survive both rules, yet removed sets have only 18.1\% and 36.5\% Jaccard overlap. On 248 long Protocol A files at $R=8{,}192$, AP changes by over five points in 60 of 496 R1/R3 runs, including 24 drops. We lack cleaning times at $D=2{,}880$ and a joint test of both approximations.
 
 \textbf{Pipeline estimates.} For synthetic 19-channel inputs, Chronos-2 encoding dominates the total in Table~\ref{tab:faiss_e2e}(b). The estimated sum is 11,406.7 ms at stride 1 and 719.45 ms at stride 16. These estimates omit I/O, scheduling, training and maintenance.
 
@@ -776,42 +800,39 @@ Prefix HB  & 53.16/56.21 & 55.84/59.70 & 42.97/46.81 & $+0.34/+0.58$ & 0/114 (0.
 }
 \end{table}
 
-On RD, standard deviation scaling and a MAD scale with divisor $\max(1.4826\,\mathrm{MAD},0.05\sigma,10^{-8})$ each show more than tenfold inflation on 10 of 114 files. Plain HB avoids these cases. On ZD it reaches only 33.23 AP versus 44.42 for RobustScaler~\cite{pedregosa2011sklearn}. When the median and dispersion are zero, the HB floor can turn a binary flip into a change of 1,000 standardized units. RobustScaler uses unit scale for zero IQR. The ZD comparison covers nine sources, with 21 of the 30 files coming from SMAP, GHL and MSL.
+On RD, standard deviation scaling and a MAD divisor of $\max(1.4826\,\mathrm{MAD},0.05\sigma,10^{-8})$ each inflate scales more than tenfold on 10/114 files. HB avoids these cases but scores only 33.23 AP on ZD versus 44.42 for RobustScaler~\cite{pedregosa2011sklearn}. With zero median and dispersion, HB can amplify a binary flip to 1,000 units. SMAP, GHL and MSL supply 21/30 ZD files across nine sources.
 
-\textbf{Which information is available?} Prefix HB assigns unit scale only to channels with at most two distinct historical values. Either all values must lie within $10^{-6}$ of zero or one, or both MAD and IQR must vanish. The oracle checks for binary values over the entire file, including the test suffix. Deployment would require independent metadata. Overall Dirty AP is 53.16 for Prefix HB and 53.80 for the oracle. Giving the 128 digests equal weight yields 49.28 and 49.22 after accounting for repeated Exathlon and TAO files.
+\textbf{Which information is available?} Prefix HB sets unit scale for channels with at most two historical values if all are within $10^{-6}$ of zero or one, or both MAD and IQR vanish. The oracle checks the whole file, including test data. Deployment would require separate metadata. Weighting 128 digests equally changes overall Dirty AP from 53.16 to 49.28 for Prefix HB and 53.80 to 49.22 for the oracle.
 
-On ZD, RobustScaler and the oracle improve Dirty AP over HB by 11.19 pp $[1.66,23.17]$ and 10.12 pp $[2.8\times10^{-6},20.76]$. Both pass Holm correction over four ZD contrasts ($p_H=0.0456$ each). RobustScaler leads Prefix HB by 1.45 pp ($p_H=0.0968$) and the oracle by 1.07 pp $[-1.39,6.91]$. On all files its advantage over HB falls to 1.34 pp $[-4.62,7.96]$. The wide intervals and few ZD sources limit any recommendation.
+On ZD, RobustScaler and the oracle improve Dirty AP over HB by 11.19 pp $[1.66,23.17]$ and 10.12 pp $[2.8\times10^{-6},20.76]$. Both gains remain significant after Holm correction over four ZD contrasts ($p_H=0.0456$ each). RobustScaler leads Prefix HB by 1.45 pp ($p_H=0.0968$) and the oracle by 1.07 pp $[-1.39,6.91]$. On all files its advantage over HB falls to 1.34 pp $[-4.62,7.96]$. The wide intervals and few ZD sources limit any recommendation.
 
-\textbf{Does changing the scaler change the preferred filter?} We repeat 3b-std versus Event-5th on the same 138 matched M files with the same cap and direct distance kernel for every scaler. With HB the difference is $+0.42$ pp $[-0.27,1.12]$, compared with $+1.54$ in the uncapped Protocol A analysis. Clipping changes inputs for nine files. Four copies of a single Exathlon trace contribute $-1.12$ pp to the overall change in the comparison. With RobustScaler, Prefix HB and the oracle the differences are $-0.84$, $-0.57$ and $+0.06$ pp.
+\textbf{Does the scaler change the ranking?} We compare 3b-std with Event-5th on 138 M files at a common cap with direct distances. Under HB the margin is $+0.42$ pp $[-0.27,1.12]$ versus $+1.54$ in uncapped A. Clipping affects nine files. Four Exathlon copies contribute $-1.12$ pp to the change. Margins for RobustScaler, Prefix HB and the oracle are $-0.84$, $-0.57$ and $+0.06$ pp.
 
-Subtracting the RobustScaler contrast from the HB contrast gives $+1.26$ pp $[0.04,2.71]$ by file (unadjusted $p=0.0382$, nine of 17 sources positive). It shrinks to $+0.28$ $[-0.91,1.74]$ on 123 digests. Comparisons across scalers therefore need a common clipping rule.
-
-\balance
-\subsection{Choosing a filter for deployment}
+The HB minus RobustScaler margin is $+1.26$ pp $[0.04,2.71]$ by file (unadjusted $p=0.0382$, nine of 17 sources positive) and $+0.28$ $[-0.91,1.74]$ across 123 digests.
+\subsection{Evaluating filters before deployment}
 \label{sec:guidelines}
-Replay past incidents against separate test faults. Compare localized and dispersed placements at matched exposure and account for each filter's AP loss on clean histories. Test 3b-IQR alongside 3b-std when extreme spikes accompany localized faults.
-
-For recurring faults, check whether blocks represent comparable regimes. Verify channel types and retrieval precision on the intended workload.
+Separate replay from test events. Match exposure and pruning budgets, measure clean-history cost and check channel alignment, regime shifts and search precision. Offline AP cannot measure alert delay.
 
 % ============================================================================
 \section{Threats to validity and related work}
 \label{sec:related}
 
-\textbf{External validity.} Protocol A inherits label errors and excludes all-dirty banks. In B, isolation holds per target. In the paired trace, 5,721 of 13,419 CS slots draw on another target's test suffix, affecting 210 of 213 recipients. Joint training would require a different split. Ordered channel names differ in 918 of 5,292 M slots. Excluding the 25 affected targets leaves all nine M gaps positive (3.82--12.23 pp on 59 files from eight sources). Matching names cannot guarantee sensor alignment. Even distinct files can share waveforms. Among full CS targets, maximum cosine similarity to a peer exceeds 0.99 for 156/290 U and 33/131 M files (up to 256 standardized anomaly windows per file).
+\textbf{External validity.} A inherits label errors and excludes all-dirty banks. Paired B selects files with earlier events and eligible peers. In the archived channel check, ordered names differ in 918/5,292 M slots. Excluding the 25 affected targets leaves nine positive gaps on 59 files. Names alone cannot ensure alignment. Distinct files may share waveforms.
 
-\textbf{Sensitivity and scope.} In Protocol A, varying blocks (6, 8, 10, 12) and ranks (2--4) gives 45.40--52.94 AP for R2-M 3a. Its reported 52.91 is near the maximum. Varying the 3b-std multiplier from 2 to 3 shifts AP by at most 1.13 pp. We evaluate one retrained encoder and have limited dense multivariate results. These data support no universal method ranking.
+\balance
+\textbf{Sensitivity and scope.} We cannot establish that settings predate dataset inspection. In an earlier A run, varying blocks (6, 8, 10, 12) and ranks (2--4) gives 45.40--52.94 AP for R2-M 3a. The original setting (52.91) is near the maximum in that run. Varying the 3b-std multiplier from 2 to 3 shifts AP by at most 1.13 pp. We retrain one encoder family and have limited dense M results.
 
-\textbf{Relation to previous work.} TSB-UAD~\cite{paparrizos2022tsbuad} curates and transforms univariate series. Schmidl et al.~\cite{schmidl2022timeeval} compare detector families at scale. TSB-AD~\cite{liu2024tsbad} examines dataset and metric reliability, and TAB~\cite{qiu2025tab} standardizes evaluation across model classes. Benchmark design can itself affect conclusions~\cite{wu2023current}. We compare a detector against itself on the same test events while changing the fault donor. Fixing the slots and reference starts also fixes which windows are affected. Recording their identities lets us distinguish exposure from retrieval of a contaminated neighbor.
+\textbf{Related work.} TSB-UAD curates univariate series~\cite{paparrizos2022tsbuad}. Schmidl et al.~\cite{schmidl2022timeeval} compare detectors at scale. TSB-AD studies benchmark reliability~\cite{liu2024tsbad} and TAB standardizes cross-model evaluation~\cite{qiu2025tab}. Design choices affect conclusions~\cite{wu2023current}. We vary donors while fixing test events and affected references, linking exposure to actual retrieval.
 
-Repeated faults can defeat discord scores~\cite{yeh2016matrixprofile,lu2022damp}. Graphs and clustering exploit sequence structure~\cite{boniol2020series2graph,boniol2021norma,boniol2021sand,paparrizos2015kshape,wang2025sirloin}. Our sampled search omits online updates.
+Repeated events challenge discord scores~\cite{yeh2016matrixprofile,lu2022damp}. Graphs and clusters exploit sequence structure~\cite{boniol2020series2graph,boniol2021norma,boniol2021sand,paparrizos2015kshape,wang2025sirloin}. PaAno's centroid representatives~\cite{park2026paano} and TimeRep's greedy $k$-center coreset~\cite{han2025timerep} can change exposure after injection. Our findings concern fixed starts.
 
-Robust estimation spans subspaces~\cite{candes2011rpca}, patch banks~\cite{roth2022patchcore,jiang2022softpatch} and time series~\cite{ho2025tsadc,tonini2026fra2nk,zhang2026edad}. Learned patches and pretrained models offer different similarity spaces~\cite{park2026paano,park2026comet,goswami2024moment,shentu2025dada,ansari2025chronos2}. We separate training, scaling and bank content within a space.
+Robust methods address subspaces~\cite{candes2011rpca}, patch banks~\cite{roth2022patchcore,jiang2022softpatch} and contaminated training~\cite{ho2025tsadc,tonini2026fra2nk,zhang2026edad}. Image studies test cross-image support~\cite{chae2026memory} or use trusted normals~\cite{kalantary2026references}. We match retention within time blocks and freeze encoders~\cite{park2026paano,park2026comet,goswami2024moment,shentu2025dada,ansari2025chronos2} to isolate bank changes.
 
 % ============================================================================
 \section{Conclusion}
 \label{sec:conclusion}
 
-On matched test events, unfiltered 3-NN loses more AP under same-series replay than under rescaled peer injection. The 3b-std filter consistently narrows this gap for localized bursts. For dispersed bursts, the source mix can reverse the direction of the change. A useful bank benchmark records event reuse, reference exposure and retrieval, then weighs recovery against clean-history cost. Index recall alone cannot establish the effect on detection.\label{sec:conclusion_end}
+Across 213 matched targets, unfiltered 3-NN has lower mean AP under same-series replay than under rescaled peer injection. All 18 gaps shrink when nominal contamination falls from 20\% to 5\%. Equalizing snippet energy nearly closes the single-burst gap for fixed-scale raw windows. At 20\%, 3b-std narrows the gap for localized bursts. For dispersed bursts, source weights can reverse the reduction. Benchmarks should report waveform transformations, realized exposure and clean-history cost alongside recovery.\label{sec:conclusion_end}
 
 \clearpage
 \label{sec:refs_start}

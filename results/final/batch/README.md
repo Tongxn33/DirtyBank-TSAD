@@ -1,3 +1,5 @@
+> **V1 result mapping.** This document describes the archived inputs. See the [current results](../../../RESULTS.md) for the logged pairs, the chronological comparison and the M1 control.
+
 # Which scores share a run?
 
 Run `python src/final_batch.py` from the artifact root after `revision_a.py` and `revision_stride.py`. This CPU audit requires the saved results, NumPy and pandas. It neither fits a model nor changes a primary score. The tables describe the supplied scores. Re-running a model can change the results on individual files.

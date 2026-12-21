@@ -2,64 +2,65 @@
 
 **Benchmarking Time-Series Anomaly Detection with Contaminated Reference Banks**
 
-How much accuracy does a nearest-neighbor detector lose when its history contains earlier faults? This benchmark compares two sources of contamination on the same 213 TSB-AD files. We fix the test suffix, injection positions and sampled reference starts. We then measure which injected windows become neighbors and how filtering affects clean and contaminated histories.
+[Download V1](https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/V1) · [Experiment map](PROTOCOL.md) · [Results](RESULTS.md) · [Reproduction guide](REPRODUCTION.md) · [Data and models](recorded/EXECUTION.md) · [Validation](docs/validation.md)
 
-[Complete experiment archive (V1)](https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/V1) · [Run instructions](REPRODUCTION.md) · [Injection protocol](INJECTION_PROTOCOL.md) · [Data and models](docs/resources.md) · [File provenance](NOTICE.md)
+How much does the choice of historical faults affect a nearest-neighbor detector? We compare replay of earlier events from the same series (ES) with injection of rescaled peer events (CS). Each pair shares its test suffix, injection slots and sampled reference positions. The primary comparison uses 213 targets and the first fully logged run with one eligible peer per file digest.
 
-## Start with one question
+## Check Figure 1 and Table 2(a)
 
-| Goal | Start here | Requirements |
-| --- | --- | --- |
-| Check the 18 AP differences in Figure 1 and Table 2(a) | Run `python3 scripts/check_paired.py` in this checkout | Python 3.11 standard library |
-| Verify the 5,751 injected histories | Run the [injection check](INJECTION_PROTOCOL.md#replaying-the-experiment) in this checkout | Main Python environment, CPU |
-| Redraw the [five manuscript figures](REPRODUCTION.md#manuscript-and-figures) | Run `python src/render_approved_figures.py` in the complete archive | CPU, main Python environment and local fonts |
-| Check stored scores, intervals and manuscript numbers | Download the complete archive and run `--quick` | Linux, CPU and the main Python environment |
-| Rerun from raw time series and model weights | Follow [the full experiment steps](REPRODUCTION.md#run-the-raw-pipeline) in a separate copy | External resources, a CUDA GPU and a C++17 compiler with OpenMP |
-
-## Recompute the main differences
+Run the following commands with Python 3.10 or later. This check uses only the standard library and the saved per-seed scores. If you already extracted the experiment archive, run the last command from its root.
 
 ```bash
-git clone --branch V1 --depth 1 https://github.com/Tongxn33/DirtyBank-TSAD.git
+git clone --depth 1 --branch V1 https://github.com/Tongxn33/DirtyBank-TSAD.git
 cd DirtyBank-TSAD
 python3 scripts/check_paired.py
 ```
 
-The script pairs the saved EventSplit and CrossSeries scores by file and seed, averages the three seeds per file and checks all 18 cells against [the archived estimates](results/v6/controls/sensitivity.csv). It prints the unfiltered AP gap and the change in that gap after 3b-std filtering. The last two columns give equal weight to each source or omit SVDB. All differences are in percentage points.
-
-Expected last line for this snapshot
+The script checks the target and seed sets, computes the mean CS minus ES average precision (AP) gap, and verifies how 3b-std changes it under file and source weighting. It also checks the results of the waveform control in Section 5.2. All differences below are in percentage points.
 
 ```text
-Verified 18 cells, 213 targets, AP gap range 3.70 to 10.06 pp.
+5%: 18 gaps, 0.44 to 7.36 pp
+20%: 18 gaps, 3.70 to 10.06 pp
+M1 U, original / matched / RMS (pp): 8.70 / 8.50 / 0.43
+M1 M, original / matched / RMS (pp): 2.77 / 2.33 / 0.38
+Verified 213 targets, 36 paired cells and 6 M1 means.
 ```
 
-A positive gap means that the unfiltered detector scored higher with rescaled peer faults. A positive reduction means that filtering narrowed the gap. A filter can narrow the gap while lowering AP on both histories. See the [paired definitions, uncertainty and source effects](results/final/paired/README.md).
+A positive gap means that AP is higher under CS. A positive reduction means the filter narrows this gap. Both protocols can lose AP even when the gap narrows.
+
+## Choose a download
+
+| Goal | Files from [V1](https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/V1) | Requirements |
+| --- | --- | --- |
+| Inspect results or run the check above | [Analysis ZIP](https://github.com/Tongxn33/DirtyBank-TSAD/releases/download/V1/DirtyBank-TSAD-analysis-V1.zip) or a Git checkout | Python standard library |
+| Recompute the reported intervals, controls and summary tables offline | [Complete archive](https://github.com/Tongxn33/DirtyBank-TSAD/releases/download/V1/DirtyBank-TSAD-V1.tar.gz) and [SHA256SUMS](https://github.com/Tongxn33/DirtyBank-TSAD/releases/download/V1/SHA256SUMS) | Linux, Python 3.10, NumPy and pandas |
+| Redraw Figure 1 | Complete archive and [figure instructions](REPRODUCTION.md#manuscript-and-figures) | Matplotlib and local fonts |
+| Run from the original series | Complete archive and [external inputs](recorded/EXECUTION.md) | CUDA and separate model environments |
 
 ## Rebuild the evidence from archived measurements
 
-On the [release page](https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/V1), save **DirtyBank-TSAD-V1.tar.gz** and **SHA256SUMS** in an empty directory. If the driver reports missing per-run records, use this named attachment. The checkout and GitHub's automatic source archives include the injection records but omit other runs required by `--quick`. The separate analysis ZIP is a convenience copy of the summary tables.
+Download `DirtyBank-TSAD-V1.tar.gz` and `SHA256SUMS` into a new directory. Only the named archive contains all per-run measurements. The Git checkout and automatic GitHub source archives support the quick check above.
 
 ```bash
 grep '  DirtyBank-TSAD-V1.tar.gz$' SHA256SUMS | sha256sum -c -
 tar -xzf DirtyBank-TSAD-V1.tar.gz
 cd DirtyBank-TSAD
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-bash reproduce_tables_and_figs.sh --quick
+python3.10 -m venv ../bank-check-env
+source ../bank-check-env/bin/activate
+python -m pip install -r requirements-check.txt
+bash run.sh verify
 ```
 
-After dependency installation, this path runs offline without CUDA or model weights. Use a writable copy. The driver regenerates summaries, checks the published figure inputs and runs the manuscript verifiers. It prints `=== REPRODUCTION COMPLETE ===` on success. The raw experiment path can reuse completed jobs, so follow [cache behavior](REPRODUCTION.md#cache-behavior) for an independent run.
+After dependency installation, verification runs offline on a CPU. It checks the manifests and rebuilds 47 CSVs and 22 additional outputs in a separate directory. No raw series or weights are needed. The [raw workflow](REPRODUCTION.md#run-the-raw-pipeline) trains R1 from scratch. Fitted R1 weights are not distributed. Fresh fits can change AP on individual files.
 
 ## Locate a result
 
-| Paper item | Evidence and computation |
+| Paper item | Main evidence |
 | --- | --- |
-| Figure 1, Algorithm 1, Tables 1–2 | [Worked example](src/paired_figure/README.md), [paired score export](results/stage4_closure/exp_A1_leakage/a1_locked_suffix_all_cells.csv), [inference](results/final/paired/inference.csv), [filter effects](results/final/paired/filters.csv) |
-| Tables 3–4 | [Within-export comparisons](results/v6/batch/README.md), [batch drift](results/final/batch/README.md), [database baseline mapping](REPRODUCTION.md#reading-the-results) |
-| Figures 2–3, Table 5 | [Sweep endpoints](results/revision/b_table5.csv), [actual exposure](results/final/exposure/README.md), [crossing behavior](results/final/diagnostics/README.md) |
-| Table 6 and Panels 1–3 | [Training and bank effects](results/revision/b_table6.csv), [query behavior and event reuse](results/v6/reuse/README.md), [placement](results/evidence/placement.csv), [additional comparator](results/v6/extra/README.md) |
-| Figure 4 and Tables 7–8 | [Timing rounds](results/revision/timing_rounds.csv), [timing summary](results/revision/timing.json), [SWaT checks](results/v6/controls/README.md) |
-| Panel 4 | [Raw trials](results/revision/ann_runs.csv), [per-batch differences](results/revision/ann_deltas.csv), [summary](results/revision/ann_summary.csv). Select `IVFFlat` and `HNSWFlat` for the [six reported comparisons](REPRODUCTION.md#panel-4). |
-| Figure 5 and Table 9 | [Scaler comparison](results/revision/scaler_table9.csv), [paired Prefix HB replay](results/v6/extra/README.md) |
+| Figure 1 and Table 2(a) | [File and source means, intervals and Holm decisions](results/tables/primary_cells.csv) · [Source composition](results/tables/primary_sources.csv) · [Omit one source](results/tables/primary_omit.csv) |
+| Tables 3 and 7 | [Chronological means](recorded/results/revision2/A_means.csv) · [Fixed comparator](recorded/results/revision2/A_fixed.csv) · [Reselection](recorded/results/revision2/A_reselection.csv) |
+| Sections 5 and 5.1 | [Exposure and restrictions](results/tables/primary_restrictions.csv) · [Paired filter effects](results/tables/paired_effects.csv) · [Random pruning](recorded/results/revision2/B_control_tests.csv) · [Ranking changes](results/tables/paired_margins.csv) |
+| Section 5.2 | [Waveform design](DESIGN.md) · [Duration and RMS controls](results/tables/M1_effects.csv) · [Similarity](results/tables/M1_similarity.csv) |
+| Remaining figures, tables and panels | [Experiment map](PROTOCOL.md) · [Result index](RESULTS.md) · [Additional measurements](recorded/RESULTS.md) |
 
-Release [V1](https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/V1) includes the [manuscript source](paper_vldb2027/VLDB-Template-main/main.tex), all [five vector figures](paper_vldb2027/VLDB-Template-main/figures/approved_v1/) and their [rendering code](src/render_approved_figures.py). See [validation scope](docs/validation.md) for the tested paths, machine-dependent results and limitations.
+The [manuscript source](paper_vldb2027/VLDB-Template-main/main.tex) and [five vector figures](paper_vldb2027/VLDB-Template-main/figures/approved_v1/) accompany the checkout and complete archive. The public source omits the submission author block. See [file provenance](NOTICE.md) for data and third-party terms.

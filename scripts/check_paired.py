@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""Recompute the 18 paired AP gaps and 3b-std reductions from archived scores.
+"""Check the paired estimates in Figure 1, Table 2(a) and the M1 control.
 
-Usage: python3 scripts/check_paired.py   (Python 3.11, standard library only).
-For intervals and multiplicity adjustments, run the full offline analysis.
+Use the standard library only. Run bash run.sh verify in the release archive
+to regenerate the intervals and multiplicity adjustments from run records.
 """
-import csv
-import math
 from collections import defaultdict
+from csv import DictReader
 from itertools import product
+from math import isclose
 from pathlib import Path
 from statistics import fmean
 
-ROOT = Path(__file__).resolve().parents[1] / "results"
-TRACKS = {"r1_paano": "R1", "r2_chronos2": "R2", "r3_raw": "R3"}
-MORPHS = ("M1", "M2", "M3")
-POOLS = ("EventSplit", "CrossSeries")
+ROOT = Path(__file__).resolve().parents[1]
+TABLES = ROOT / "results" / "tables"
+RUNS = ROOT / "recorded" / "results" / "revision2"
 SEEDS = ("2027", "2028", "2029")
+SPLITS = {"U": (129, 15), "M": (84, 10)}
+CELLS = list(product(("R1", "R2", "R3"), SPLITS, ("M1", "M2", "M3"), ("5", "20")))
 
 
-def read(name):
-    with (ROOT / name).open(encoding="utf-8", newline="") as stream:
-        yield from csv.DictReader(stream)
+def rows(path):
+    with path.open(encoding="utf-8", newline="") as stream:
+        yield from DictReader(stream)
 
 
 def require(test, message):
@@ -28,64 +29,98 @@ def require(test, message):
         raise ValueError(message)
 
 
-def compare(value, reference, where):
-    require(math.isclose(value, float(reference), rel_tol=0, abs_tol=1e-7),
-            f"{where}: {value} differs from {reference}")
+def check(value, reference, where):
+    require(isclose(value, float(reference), rel_tol=0, abs_tol=1e-7),
+            f"{where} computed {value}, expected {reference}")
 
 
-def main():
+def cell(row):
+    return row["track"], row["split"], row["morph"], row["rate"]
+
+
+def paired():
+    estimates = list(rows(TABLES / "primary_cells.csv"))
+    reference = {cell(r): r for r in estimates}
+    require(len(estimates) == len(CELLS) and set(reference) == set(CELLS), "Unexpected grid")
     scores = defaultdict(dict)
-    for row in read("stage4_closure/exp_A1_leakage/a1_locked_suffix_all_cells.csv"):
-        pool = row["donor_mode"].split("_")[0]
-        if pool not in POOLS:
+    for r in rows(RUNS / "B_seeds.csv"):
+        if r["arm"] not in ("ES", "CS"):
             continue
-        key = TRACKS[row["backbone"]], row["split"][0], row["morph"][:2]
-        record = row["file"], row["seed"], pool
-        require(record not in scores[key], f"Duplicate score {key}, {record}")
-        scores[key][record] = (row["source_group"], float(row["dirty20_AP"]),
-                               float(row["m3b_std_AP"]))
-    reference = {(r["track"], r["split"], r["morph"], r["metric"]): r
-                 for r in read("v6/controls/sensitivity.csv")
-                 if r["subset"] == "all" and r["metric"] in ("AP_delta", "reduction")}
-    cells = list(product(TRACKS.values(), ("U", "M"), MORPHS))
-    require(set(scores) == set(cells) and len(reference) == 36, "Incomplete grid")
-    targets = {}
-    print("All values in AP percentage points. Gap = Dirty CS minus Dirty ES.")
-    print("Cell       Files  Gap     Reduction:  file mean    source mean    omit SVDB")
-    gaps = []
-    for key in cells:
-        track, split, morph = key
+        key = r["file"], r["seed"], r["arm"]
+        group = scores[cell(r)]
+        require(key not in group, f"Duplicate score for {cell(r)} {key}")
+        group[key] = r["source"], float(r["dirty"]), float(r["std"])
+    require(set(scores) == set(CELLS), "Incomplete paired measurements")
+
+    targets, gaps = {}, {}
+    for key in CELLS:
+        _, split, _, _ = key
+        files, sources = SPLITS[split]
         block = scores[key]
-        files = sorted({r[0] for r in block})
-        require(len(files) == {"U": 129, "M": 84}[split], f"{key}: target count")
-        require(files == targets.setdefault(split, files), f"{key}: target set")
-        require(len(block) == len(files) * len(SEEDS) * len(POOLS), f"{key}: pair count")
+        names = {name for name, _, _ in block}
+        require(len(names) == files and len(block) == files * len(SEEDS) * 2,
+                f"Incorrect file or seed count in {key}")
         by_source = defaultdict(list)
-        for filename in files:
-            rows = [block[filename, seed, pool] for seed in SEEDS for pool in POOLS]
-            require(len({r[0] for r in rows}) == 1, f"{filename}: inconsistent source")
-            dirty = fmean(cs[1] - es[1] for es, cs in zip(rows[::2], rows[1::2]))
-            filtered = fmean(cs[2] - es[2] for es, cs in zip(rows[::2], rows[1::2]))
-            by_source[rows[0][0]].append((dirty, dirty - filtered))
-        values = []
-        for index, metric in enumerate(("AP_delta", "reduction")):
-            groups = {s: [v[index] for v in pairs] for s, pairs in by_source.items()}
-            avg = fmean(v for group in groups.values() for v in group)
+        mapping = {}
+        for name in sorted(names):
+            obs = [block[name, seed, arm] for seed in SEEDS for arm in ("ES", "CS")]
+            source = obs[0][0]
+            require(all(v[0] == source for v in obs), f"Inconsistent source for {name}")
+            mapping[name] = source
+            dirty, filtered = (fmean(cs[j] - es[j] for es, cs in zip(obs[::2], obs[1::2]))
+                               for j in (1, 2))
+            by_source[source].append((dirty, dirty - filtered))
+        require(mapping == targets.setdefault(split, mapping), f"Target set changed in {key}")
+        require(len(by_source) == sources, f"Unexpected source count in {key}")
+        for j, metric in enumerate(("gap", "reduction")):
+            groups = {s: [pair[j] for pair in values] for s, values in by_source.items()}
+            avg = fmean(x for group in groups.values() for x in group)
             equal = fmean(fmean(group) for group in groups.values())
-            dropped = {s: fmean(v for t, group in groups.items() if t != s for v in group)
-                       for s in groups}
-            stats = {"avg": avg, "source_mean": equal, "no_SVDB": dropped["SVDB"],
-                     "loso_min": min(dropped.values()), "loso_max": max(dropped.values())}
-            for name, value in stats.items():
-                compare(value, reference[(*key, metric)][name], f"{key} {metric} {name}")
-            values.append(stats)
-        gap, red = values
-        gaps.append(gap["avg"])
-        print(f"{track}-{split} {morph} {len(files):6d}  {gap['avg']:5.2f}"
-              f" {red['avg']:20.2f} {red['source_mean']:14.2f} {red['no_SVDB']:12.2f}")
-    print(f"Verified {len(cells)} cells, {len(targets['U']) + len(targets['M'])} targets, "
-          f"AP gap range {min(gaps):.2f} to {max(gaps):.2f} pp.")
+            omit = [fmean(x for s, group in groups.items() if s != ignored for x in group)
+                    for ignored in groups]
+            for field, value in (("file_" + metric, avg), ("source_" + metric, equal),
+                                 ("file_" + metric + "_loso_min", min(omit)),
+                                 ("file_" + metric + "_loso_max", max(omit))):
+                check(value, reference[key][field], (key, field))
+            if j == 0:
+                gaps[key] = avg
+
+    print("CS minus ES AP (pp) | Dirty, equal file weights")
+    print("Cell           5%     20%   3b-std gap reduction at 20% (file / source)")
+    for key in CELLS:
+        t, split, morph, rate = key
+        if rate == "20":
+            r = reference[key]
+            print(f"{t}-{split} {morph}  {gaps[t, split, morph, '5']:7.2f} {gaps[key]:7.2f}"
+                  f"   {float(r['file_reduction']):+.2f} / {float(r['source_reduction']):+.2f}")
+    for rate in ("5", "20"):
+        values = [v for k, v in gaps.items() if k[3] == rate]
+        print(f"{rate}%: {len(values)} gaps, {min(values):.2f} to {max(values):.2f} pp")
+    return targets
+
+
+def waveform(targets):
+    effects = [r for r in rows(TABLES / "M1_effects.csv")
+               if r["subset"] == "all" and r["weight"] == "file"]
+    records = list(rows(TABLES / "M1_seeds.csv"))
+    obs = {(r["split"], r["file"], r["seed"]): r for r in records}
+    keys = {(s, name, seed) for s, files in targets.items() for name in files for seed in SEEDS}
+    require(len(records) == len(keys) and set(obs) == keys, "Unexpected M1 file/seed grid")
+    for split, files in targets.items():
+        values = []
+        for arm in ("original", "matched", "rms"):
+            matches = [r for r in effects if r["split"] == split and r["contrast"] == arm + "_gap"]
+            require(len(matches) == 1, f"Missing or duplicate M1 reference for {split} {arm}")
+            def gap(name, seed):
+                r = obs[split, name, seed]
+                return float(r[arm + "_CS"]) - float(r[arm + "_ES"])
+            avg = fmean(fmean(gap(name, seed) for seed in SEEDS) for name in files)
+            check(avg, matches[0]["mean"], (split, arm))
+            values.append(f"{avg:.2f}")
+        print(f"M1 {split}, original / matched / RMS (pp): " + " / ".join(values))
 
 
 if __name__ == "__main__":
-    main()
+    cohorts = paired()
+    waveform(cohorts)
+    print("Verified 213 targets, 36 paired cells and 6 M1 means.")

@@ -27,7 +27,7 @@ export MPLBACKEND=Agg HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONOPTIMIZE=
 VERIFY_ARGS=()
 if [[ "${MODE}" == "quick" ]]; then
   if [[ ! -d "${SCRIPT_DIR}/results/stage4_closure/exp_A1_leakage/runs" ]]; then
-    echo "The offline checks need the per-run records. Download and extract the complete .tar.gz attachment from https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/v1.0.2 (see README.md)." >&2
+    echo "This entry point belongs to the bundled historical input. For the paper run bash run.sh verify in DirtyBank-TSAD-V1.tar.gz from https://github.com/Tongxn33/DirtyBank-TSAD/releases/tag/V1 (see README.md)." >&2
     exit 2
   fi
   export CUDA_VISIBLE_DEVICES=""

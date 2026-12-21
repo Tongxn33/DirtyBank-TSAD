@@ -1,3 +1,5 @@
+> **V1 result mapping.** This document describes the archived inputs. See the [current results](../../../RESULTS.md) for the logged pairs, the chronological comparison and the M1 control.
+
 # Paired workload diagnostics
 
 Use the artifact root as the current working directory. The released scores and the header signatures suffice for offline analysis.

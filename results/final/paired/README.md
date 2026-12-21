@@ -1,3 +1,5 @@
+> **V1 result mapping.** This document describes the archived inputs. See the [current results](../../../RESULTS.md) for the logged pairs, the chronological comparison and the M1 control.
+
 # Table 2(a) — fixed-suffix comparisons
 
 From the artifact root, run `python src/final_paired.py`. The script needs NumPy,

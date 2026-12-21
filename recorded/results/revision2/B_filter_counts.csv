@@ -1,0 +1,13 @@
+weight,method,morph,narrow,ES_win,CS_win,both_win,both_lose
+file,3a,M1,6,6,0,0,0
+file,3a,M2,6,6,1,1,0
+file,3a,M3,3,2,1,1,4
+file,3b-std,M1,6,6,4,4,0
+file,3b-std,M2,6,6,6,6,0
+file,3b-std,M3,6,6,4,4,0
+source,3a,M1,6,6,4,4,0
+source,3a,M2,6,6,4,4,0
+source,3a,M3,3,1,4,1,2
+source,3b-std,M1,6,6,4,4,0
+source,3b-std,M2,6,6,5,5,0
+source,3b-std,M3,3,4,4,3,1

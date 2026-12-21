@@ -1,3 +1,5 @@
+> **V1 result mapping.** This document describes the archived inputs. See the [current results](RESULTS.md) for the logged pairs, the chronological comparison and the M1 control.
+
 # Reconstructing the common-suffix experiment
 
 Figure 1, Algorithm 1 and Table 2(a) compare three ways to contaminate the same history. Fixing a target, seed and placement fixes the evaluation suffix, the injected intervals and the reference starts. Donors, their waveforms and their transformations can differ. The contrast therefore measures the effect of the **construction procedure**. It cannot attribute the entire change to whether a donor came from the target series.

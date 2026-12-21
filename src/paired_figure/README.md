@@ -1,3 +1,5 @@
+> **V1 result mapping.** This document describes the archived inputs. See the [current results](../../RESULTS.md) for the logged pairs, the chronological comparison and the M1 control.
+
 # Figure 1 — Paired donor protocols
 
 ## Verify or redraw

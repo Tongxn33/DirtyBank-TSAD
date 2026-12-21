@@ -1,37 +1,18 @@
-# Validation of V1
+# V1 validation
 
-This page describes how to check the results and figures using the Git checkout or the complete experiment archive.
+| Check | Expected result |
+| --- | --- |
+| `python3 -I -S scripts/check_paired.py` | 129 univariate and 84 multivariate targets, 3 seeds per pair, 18 comparisons at each of 5% and 20%, and 6 M1 estimates |
+| `bash run.sh verify` in the named archive | 47 regenerated CSVs and 22 paired and M1 outputs |
+| `bash run.sh figure` with local fonts | NEK 283 illustration and the current 18 file-weighted gaps with marginal intervals |
+| R1 provenance | 616 fit records per seed, 403 chronological and 213 paired. The records contain model identifiers and hashes. |
 
-| Check | Input | Expected result |
-| --- | --- | --- |
-| `python3 -I -S scripts/check_paired.py` | Git checkout, Python standard library | 213 targets, 18 AP differences from 3.70 to 10.06 percentage points, and checks of the 3b-std reductions |
-| `python src/evidence_injections.py --check` | Checkout with the main environment | Compares 5,751 reconstructed histories and 40,257 slots with archived records, including 17,253 scores |
-| `python -B src/paired_figure/check_inputs.py --check` | Checkout with NumPy | NEK 283 example, 18 contrasts and 36 interval endpoints from 225 source rows |
-| `python src/v6_verify.py` | Checkout with the main environment | Donor controls, within-export comparisons, reuse matching, Panel 3, Table 9 and SWaT checks |
-| `bash reproduce_tables_and_figs.sh --quick` | Named release tarball in a writable directory | Rebuilds summaries and comparison plots. The manuscript verifiers report 2,053 numerical checks with zero mismatches and 757 consistency checks, followed by the checks in `src/v6_verify.py` |
-| `python scripts/check_compiler.py` | GNU C++17 and OpenMP | Builds and loads a temporary shared library |
-| [Redraw the figures](../REPRODUCTION.md#manuscript-and-figures) | Complete archive, Python environment and local fonts | Five PDFs and PNGs in `results/approved_figures/` |
-| [Manuscript compilation](../REPRODUCTION.md#manuscript-and-figures) | Checkout and LaTeX | 13 pages with the five supplied figures |
+## Interpreting a match
 
-## Checks for this release
+The quick check uses saved AP values, computes CS minus ES within each seed, and then averages within each file. It verifies file and source means and the extrema over single-source exclusions. The 20% Dirty gaps span 3.70–10.06 percentage points. The 5% range is 0.44–7.36. A range alone cannot distinguish the logged pairs from the archival reconstruction. The checker compares individual cells against [primary estimates](../results/tables/primary_cells.csv).
 
-The title, text from the abstract onward, references and five supplied PDFs match the paper. The public source omits the author metadata.
+For single bursts with fixed scaling, the duration-matched means are 8.50 and 2.33 points on U and M. Dividing the snippets by their root mean square before the shared gain and taper reduces the gaps to 0.43 and 0.38. These values come from [M1 per-seed measurements](../results/tables/M1_seeds.csv).
 
-The ranking check in [final_checks.py](../src/final_checks.py) verifies the reported counts against the [cell-level estimates](../results/final/paired/rankings.csv). The mean filter margin reverses in 11 of 18 cells. For nine of those 11 changes in margin, the 95% interval excludes zero. Three pass Holm correction across all 18 tests.
+Offline verification checks manifests, seed-level measurements, shared inputs, mask identities, paired resampling, comparator selection and Holm decisions. The four-rule export contains 76,680 AP values. Its 26,838 shared AP scores and 13,419 shared 3b-std masks agree with the control run. The M1 comparison contains 3,834 AP values. See the [result index](../RESULTS.md) and [execution record](../recorded/RUN_STATUS.md).
 
-In the original export environment, the PDFs regenerated from the archived measurements matched the supplied files byte for byte. The Python 3.11 environment also rendered all five. Figures 1 and 5 can be drawn from the checkout alone.
-
-The [injection check](../INJECTION_PROTOCOL.md#replaying-the-experiment) also runs from the checkout, which includes 267 EventSplit runs and 213 query files. The [Panel 4 instructions](../REPRODUCTION.md#panel-4) link the 20 trial rows, both distance baselines and all six reported comparisons.
-
-## Interpreting these checks
-
-The offline replay uses a fresh working directory with CUDA disabled, an isolated home directory and an existing Python 3.11 environment. It validates reported aggregates against archived records. It cannot establish the performance of a freshly trained model, reproduce machine-specific latencies or certify the upstream data license.
-
-A separate [data check](resources.md#check-the-local-data) verifies original CSV bytes against manifest SHA-256 values and recomputes channel order signatures. The branch starting at raw data with `--full` requires the external inputs, GPU and toolchain in the [setup guide](resources.md). This release check did not rerun full GPU training or Chronos-2 inference. Some Table 3 contrasts lack paired records within the same scoring export. The [batch notes](../results/v6/batch/README.md) explain those entries.
-
-## What the files contain
-
-- The [Git tree](../README.md) provides code, the complete paper source for checking results, manifests, selected score exports, and the main analysis tables. The author metadata is omitted in this artifact copy. Local authors can supply `authors.tex` next to `main.tex`. The scientific text, references and the five approved figures are preserved.
-- The release tarball adds the remaining per-run CSV and JSON records required for `--quick`. The driver writes derived reports and figures into the working copy. Older manuscript page renders, preview plots and working notes are excluded. Packaging changes include a compiler probe, a working-directory fix for a subprocess, a local-path check that accepts the repository URL and an early explanation when the archived records are missing.
-- The analysis ZIP mirrors `results/final/` and `results/v6/` for readers inspecting tables. Relative links to code and other evidence resolve in the repository or the complete tarball.
-- `SHA256SUMS` covers the two release attachments. Verify both with `sha256sum -c SHA256SUMS` in the download directory, or use the [single-file check](../README.md#rebuild-the-evidence-from-archived-measurements).
+Only the raw workflow recomputes model scores from time series. Fitted R1 weights are excluded from the release. A new fit may differ even with fixed seeds. Historical full sweeps and system timings have separate inputs and commands in the bundled dependency. Timing and approximate search results depend on hardware, software and workload. The source bootstrap and sign-flip test use different assumptions and can yield different decisions. See [the experiment map](../PROTOCOL.md).

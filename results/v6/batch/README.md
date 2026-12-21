@@ -1,3 +1,5 @@
+> **V1 result mapping.** This document describes the archived inputs. See the [current results](../../../RESULTS.md) for the logged pairs, the chronological comparison and the M1 control.
+
 # Protocol A comparisons in Table 3
 
 Run `OPENBLAS_NUM_THREADS=1 python -B src/v6_batch.py` from the artifact root with NumPy and pandas. The script reads archived per-file scores and checks each full-cohort pair against the [batch audit](../../final/batch/README.md). Run `python -B src/final_batch.py` first if regenerating that audit. This analysis requires no GPU, fitted models or raw observations.
